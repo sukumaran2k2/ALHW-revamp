@@ -6,7 +6,7 @@ const { revokeUserSessions } = require('./session.service')
 const { badRequest } = require('../utils/httpError')
 
 const TTL_MS = {
-  reset: 30 * 60 * 1000, //       30 minutes for "forgot / reset password"
+  reset: 10 * 60 * 1000, //       30 minutes for "forgot / reset password"
   invite: 72 * 60 * 60 * 1000, // 3 days for a brand-new account
 }
 const MIN_PASSWORD = 8
@@ -28,8 +28,8 @@ function buildEmail({ user, link, purpose, minutes }) {
   const appName = process.env.APP_NAME || 'the portal'
   const subject = isInvite ? `Set your password for ${appName}` : `Reset your password for ${appName}`
   const intro = isInvite
-    ? `An account has been created for you on ${appName}. Your login ID is ${user.loginId}.`
-    : `We received a request to reset the password for your account (${user.loginId}).`
+    ? `An account has been created for you on ${appName}.  Your login email is ${user.email}.`
+    : `We received a request to reset the password for your account (${user.email}).`
   const action = isInvite ? 'Set password' : 'Reset password'
   const validity = minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`
 
@@ -125,6 +125,28 @@ function checkNewPassword(password) {
   }
 }
 
+async function notifyPasswordChanged(user) {
+  try {
+    const to = process.env.MAIL_TO?.trim()
+    if (!to) {
+      console.warn('[passwordReset] MAIL_TO is not set; confirmation email skipped')
+      return
+    }
+    const appName = process.env.APP_NAME || 'the portal'
+    const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+    const message = `The password for account ${user.email} (${user.userName}) on ${appName} was updated successfully on ${when} (IST).`
+
+    await sendMail({
+      to,
+      subject: `Password updated successfully - ${appName}`,
+      text: message,
+      html: `<p>${escapeHtml(message)}</p>`,
+    })
+  } catch (err) {
+    console.error('[passwordReset] could not send confirmation email:', err.message)
+  }
+}
+
 /** Uses the token once, sets the new password and signs the user out everywhere. */
 async function resetPassword(token, newPassword) {
   checkNewPassword(newPassword)
@@ -144,7 +166,8 @@ async function resetPassword(token, newPassword) {
   })
 
   await revokeUserSessions(user.id, 'password_reset')
+  notifyPasswordChanged(user) // not awaited, so a slow mail server doesn't delay the response
   return user
 }
 
-module.exports = { issuePasswordReset, findValidToken, findUsableResetToken, resetPassword }
+module.exports = { issuePasswordReset, findValidToken, findUsableResetToken, resetPassword, notifyPasswordChanged }
