@@ -75,7 +75,6 @@ BEGIN
         location               NVARCHAR(150)     NULL,
         physical_progress      INT               NULL,
         financial_progress     INT               NULL,
-        target_completion_date DATE              NULL,
         remarks                NVARCHAR(1000)    NULL,
         status                 NVARCHAR(20)      NOT NULL CONSTRAINT DF_tbl_project_status DEFAULT (N'Active'),   -- Active | Dropped
         updated_by             INT               NULL,

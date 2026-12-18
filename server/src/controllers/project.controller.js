@@ -1,5 +1,5 @@
 const { Project, DropRequest } = require('../models')
-const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constants/projects')
+// const { PROJECT_STATUS, DROP_REQUEST_STATUS, STAGE_KEYS } = require('../constants/projects')
 const { DROP_DECIDER_ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
@@ -13,15 +13,18 @@ const {
   notFuture,
 } = require('../utils/validate')
 const { userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
-const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
+// const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
+// const { updateCurrentStage } = require('../services/currentStage.service') 
+const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
+const { checkMasterValues } = require('../services/master.service')
+const { updateCurrentStage, CURRENT_STAGE } = require('../services/currentStage.service')
+
 
 // Optional text columns of the Project Details form, with their length limits
 const TEXT_FIELDS = {
-  location: ['Location', 150],
   remarks: ['Remarks', 1000],
   referenceNumber: ['Project Reference Number', 100],
   brief: ['Project Brief', 2000],
-  scope: ['Project Scope', 2000],
   fundingCategory: ['Funding Agency Category', 100],
   fundingAgency: ['Funding Agency', 200],
   plan: ['Plan', 50],
@@ -32,8 +35,8 @@ const TEXT_FIELDS = {
 }
 
 const NUMBER_FIELDS = {
-  physicalProgress: ['Physical Progress', { min: 0, max: 100 }],
-  financialProgress: ['Financial Progress', { min: 0, max: 100 }],
+  // physicalProgress: ['Physical Progress', { min: 0, max: 100 }],
+  // financialProgress: ['Financial Progress', { min: 0, max: 100 }],
   latitude: ['Latitude', { min: -90, max: 90 }],
   longitude: ['Longitude', { min: -180, max: 180 }],
   awardedCost: ['Awarded Cost', { min: 0 }],
@@ -41,7 +44,6 @@ const NUMBER_FIELDS = {
 }
 
 const DATE_FIELDS = {
-  targetCompletionDate: 'Target Completion Date',
   expectedStartDate: 'Expected Start Date',
   expectedEndDate: 'Expected End Date',
   actualCompletionDate: 'Actual Completion Date',
@@ -53,7 +55,6 @@ const REQUIRED_ON_CREATE = {
   cost: 'Project Cost',
   referenceNumber: 'Project Reference Number',
   brief: 'Project Brief',
-  scope: 'Project Scope',
   criticality: 'Criticality',
   fundingCategory: 'Funding Agency Category',
   plan: 'Plan',
@@ -69,7 +70,7 @@ const REQUIRED_ON_CREATE = {
 
 // All a new project may be given. Progress, stage, award and completion are
 // entered later, in their own stages.
-const CREATE_FIELDS = [...Object.keys(REQUIRED_ON_CREATE), 'location', 'remarks', 'fundingAgency']
+const CREATE_FIELDS = [...Object.keys(REQUIRED_ON_CREATE), 'remarks', 'fundingAgency']
 
 // The changes a request may make, cleaned and checked. Keys that are absent
 // stay as they are; an empty value clears an optional field.
@@ -79,9 +80,12 @@ function cleanChanges(body = {}) {
   if (body.cost !== undefined && body.cost !== '' && body.cost !== null) {
     changes.cost = optionalNumber(body.cost, 'Project Cost', { min: 0 })
   }
-  for (const key of ['stage', 'criticality']) {
-    if (body[key] !== undefined) changes[key] = requireString(body[key], key === 'stage' ? 'Stage' : 'Criticality')
-  }
+  // for (const key of ['stage', 'criticality']) {
+  //   if (body[key] !== undefined) changes[key] = requireString(body[key], key === 'stage' ? 'Stage' : 'Criticality')
+  // }
+
+  if (body.criticality !== undefined) changes.criticality = requireString(body.criticality, 'Criticality')
+
   for (const [key, [label, max]] of Object.entries(TEXT_FIELDS)) {
     const value = optionalText(body[key], label, max)
     if (value !== undefined) changes[key] = value
@@ -90,9 +94,9 @@ function cleanChanges(body = {}) {
     const value = optionalNumber(body[key], label, limits)
     if (value !== undefined) changes[key] = value
   }
-  for (const key of ['physicalProgress', 'financialProgress']) {
-    if (typeof changes[key] === 'number') changes[key] = Math.round(changes[key])
-  }
+  // for (const key of ['physicalProgress', 'financialProgress']) {
+  //   if (typeof changes[key] === 'number') changes[key] = Math.round(changes[key])
+  // }
   for (const [key, label] of Object.entries(DATE_FIELDS)) {
     const value = optionalDate(body[key], label)
     if (value !== undefined) changes[key] = value
@@ -117,17 +121,28 @@ const checkExpectedDates = ({ expectedStartDate, expectedEndDate }) =>
   checkOrder(expectedStartDate, expectedEndDate, 'Expected End Date cannot be before the Expected Start Date')
 
 // What a stage needs before a project may enter it
-async function checkStageEntry(project, merged) {
-  if (merged.stage === project.stage) return
-  const stage = await findStageByValue(merged.stage)
-  if (!stage) throw badRequest('Unknown project stage')
-  if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
-    throw badRequest('Enter the awarded cost before moving the project to implementation')
-  }
-  if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
-    throw badRequest('Enter the actual completion date and the closure cost before completing the project')
-  }
-}
+// async function checkStageEntry(project, merged) {
+//   if (merged.stage === project.stage) return
+//   const stage = await findStageByValue(merged.stage)
+//   if (!stage) throw badRequest('Unknown project stage')
+//   if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
+//     throw badRequest('Enter the awarded cost before moving the project to implementation')
+//   }
+//   if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
+//     throw badRequest('Enter the actual completion date and the closure cost before completing the project')
+//   }
+// }
+// async function checkStageEntry(project, merged) {
+//   if (merged.stage === project.stage) return
+//   const stage = await findStageByValue(merged.stage)
+//   if (!stage) throw badRequest('Unknown project stage')
+//   if (stage.key === STAGE_KEYS.IMPLEMENTATION && !(merged.awardedCost > 0)) {
+//     throw badRequest('Enter the awarded cost before moving the project to implementation')
+//   }
+//   if (stage.key === STAGE_KEYS.COMPLETION && (!merged.actualCompletionDate || !(merged.closureCost > 0))) {
+//     throw badRequest('Enter the actual completion date and the closure cost before completing the project')
+//   }
+// }
 
 exports.listProjects = async (req, res) => {
   const projects = await Project.findAll({
@@ -142,25 +157,41 @@ exports.getProject = async (req, res) => {
 }
 
 // Adds a project from its Project Details; it starts in the planning stage
+// Adds a project from its Project Details
 exports.createProject = async (req, res) => {
   const details = cleanChanges(pick(req.body, CREATE_FIELDS))
+
   for (const [key, label] of Object.entries(REQUIRED_ON_CREATE)) {
-    if (details[key] === undefined || details[key] === null) throw badRequest(`${label} is required`)
+    if (details[key] === undefined || details[key] === null) {
+      throw badRequest(`${label} is required`)
+    }
   }
-  if (!(details.cost > 0)) throw badRequest('Project Cost must be more than 0')
+
+  if (!(details.cost > 0)) {
+    throw badRequest('Project Cost must be more than 0')
+  }
+
   checkExpectedDates(details)
   await checkMasterFields(details)
 
-  const stage = await findStageByKey(STAGE_KEYS.PLANNING)
-  if (!stage) throw conflict('The planning stage is not set up. Please contact the administrator.')
+  // const stage = await findStageByKey(STAGE_KEYS.PLANNING)
+  // if (!stage) throw conflict('The planning stage is not set up. Please contact the administrator.')
 
-  const project = await createWithNextCode({
+    const project = await createWithNextCode({
     ...details,
-    stage: stage.projectStage,
+    currentStageId: CURRENT_STAGE.PLANNING,
     stageUpdatedDate: new Date(),
     createdBy: req.user.id,
     updatedBy: req.user.id,
   })
+  
+  // const project = await createWithNextCode({
+  //   ...details,
+  //   stage: stage.projectStage,
+  //   stageUpdatedDate: new Date(),
+  //   createdBy: req.user.id,
+  //   updatedBy: req.user.id,
+  // })
   res.status(201).json(toResponse(await findProject(project.id)))
 }
 
@@ -173,6 +204,10 @@ exports.updateProject = async (req, res) => {
 
   const merged = { ...project.get({ plain: true }), ...changes }
   checkExpectedDates(merged)
+   
+  await project.update({ ...changes, updatedBy: req.user.id })
+  await updateCurrentStage(project.id, req.user.id)
+  res.json(toResponse(await findProject(project.id)))
   await checkStageEntry(project, merged)
 
   const stageChanged = changes.stage !== undefined && changes.stage !== project.stage
@@ -181,13 +216,14 @@ exports.updateProject = async (req, res) => {
     ...(stageChanged && { stageUpdatedDate: new Date() }),
     updatedBy: req.user.id,
   })
+  await updateCurrentStage(project.id, req.user.id) 
   res.json(toResponse(await findProject(project.id)))
 }
 
 // ── Drop requests ─────────────────────────────────────────────
 
 const requestIncludes = [
-  { model: Project, as: 'project', attributes: ['id', 'projectCode', 'name', 'cost', 'stage', 'status'] },
+  { model: Project, as: 'project', attributes: ['id', 'projectCode', 'name', 'cost', 'currentStageId', 'status'] },
   { ...userSummary, as: 'requester' },
   { ...userSummary, as: 'decider' },
 ]
@@ -196,7 +232,7 @@ exports.createDropRequest = async (req, res) => {
   const project = await findProject(req.params.id)
   if (project.status === PROJECT_STATUS.DROPPED) throw conflict('This project has already been dropped')
   const completed = await findStageByKey(STAGE_KEYS.COMPLETION)
-  if (completed && project.stage === completed.projectStage) throw conflict('A completed project cannot be dropped')
+  if (project.currentStageId === CURRENT_STAGE.COMPLETION) throw conflict('A completed project cannot be dropped')
   if (project.dropRequests?.length) throw conflict('A drop request for this project is already awaiting a decision')
 
   const reason = requireString(req.body?.reason, 'Reason')

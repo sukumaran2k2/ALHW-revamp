@@ -9,7 +9,7 @@ import DetailsStage from '../components/project/DetailsStage'
 import ImplementationStage from '../components/project/ImplementationStage'
 import { CompletionStage, PlanningStage, TenderingStage } from '../components/project/DateStages'
 import { ProjectFilesContext } from '../components/project/projectFiles'
-import { currentStageKey, projectStageOf } from '../lib/projectWorkflow'
+import { currentStageKey } from '../lib/projectWorkflow'
 import { useMasters } from '../stores/useMasterStore'
 import { saveBlob } from '../lib/download'
 import { projectStatus } from '../lib/projectStatus'
@@ -50,13 +50,12 @@ function Workbench({ project, initialRecords, onSaved }) {
 
   const saveProject = async (changes) => onSaved(await updateProject(project.id, changes))
 
-  // Moves the project to the stage with this key and opens it
-  const advance = async (stageKey, extra = {}) => {
-    const saved = await updateProject(project.id, { stage: projectStageOf(stages, stageKey), ...extra })
+  // Saves the changes; the server decides the stage, and that stage is opened
+  const advance = async (_stageKey, extra = {}) => {
+    const saved = await updateProject(project.id, extra)
     onSaved(saved)
     setActiveKey(currentStageKey(saved, stages))
   }
-
   const { label, tone } = projectStatus(project)
   const common = { project, records, updateRecords, saveProject, onSaved, disabled, onAdvance: advance }
 

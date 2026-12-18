@@ -22,6 +22,9 @@ const TAB_ICONS = {
   dropped: Trash2,
 }
 
+// current_stage_id → tab
+// const TAB_BY_STAGE_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
+
 // ── Cells ──────────────────────────────────────────────────────
 
 const dash = <span className="text-ink-faint">-</span>
@@ -182,14 +185,14 @@ const EMPTY_FILTERS = {
   dropRequest: '',
   physicalMin: '',
   physicalMax: '',
-  financialMin: '',
-  financialMax: '',
+  // financialMin: '',
+  // financialMax: '',
 }
 
 // The cost a tab's cost filter works on: the first cost column of the tab
 const COST_KEY = { planning: 'estimatedCost', tendering: 'estimatedCost', implementation: 'awardedCost', completion: 'awardedCost', dropped: 'estimatedCost' }
 const COST_LABEL = { estimatedCost: 'Estimated Cost (₹ Cr)', awardedCost: 'Awarded Cost (₹ Cr)' }
-const hasProgress = (tab) => tab === 'implementation' || tab === 'completion'
+// const hasProgress = (tab) => tab === 'implementation' || tab === 'completion'
 
 const inRange = (value, min, max) => {
   if (min === '' && max === '') return true
@@ -209,9 +212,10 @@ function applyFilters(rows, f, tab) {
       (!f.criticality || r.criticality === f.criticality) &&
       inRange(r[costKey], f.costMin, f.costMax) &&
       (tab !== 'implementation' || !f.schedule || (f.schedule === 'delayed' ? r.scheduleDelayed : r.scheduleLabel === 'On time')) &&
-      (tab === 'dropped' || !f.dropRequest || (f.dropRequest === 'pending' ? !!r.pendingDropRequest : !r.pendingDropRequest)) &&
-      (!hasProgress(tab) || inRange(r.physicalProgress, f.physicalMin, f.physicalMax)) &&
-      (!hasProgress(tab) || inRange(r.financialProgress, f.financialMin, f.financialMax))
+      (tab === 'dropped' || !f.dropRequest || (f.dropRequest === 'pending' ? !!r.pendingDropRequest : !r.pendingDropRequest)) 
+      // &&
+      // (!hasProgress(tab) || inRange(r.physicalProgress, f.physicalMin, f.physicalMax)) &&
+      // (!hasProgress(tab) || inRange(r.financialProgress, f.financialMin, f.financialMax))
   )
 }
 
@@ -220,10 +224,10 @@ function activeFilterCount(f, tab) {
   const applies = {
     schedule: tab === 'implementation',
     dropRequest: tab !== 'dropped',
-    physicalMin: hasProgress(tab),
-    physicalMax: hasProgress(tab),
-    financialMin: hasProgress(tab),
-    financialMax: hasProgress(tab),
+    // physicalMin: hasProgress(tab),
+    // physicalMax: hasProgress(tab),
+    // financialMin: hasProgress(tab),
+    // financialMax: hasProgress(tab),
   }
   return Object.keys(EMPTY_FILTERS).filter((k) => f[k] !== '' && applies[k] !== false).length
 }
@@ -300,12 +304,12 @@ function FilterPanel({ tab, filters, setFilter, islands, onReset }) {
           onMin={(v) => setFilter('costMin', v)}
           onMax={(v) => setFilter('costMax', v)}
         />
-        {hasProgress(tab) && (
+        {/* {hasProgress(tab) && (
           <>
             <RangeField label="Physical Progress (%)" step="1" limit="100" min={filters.physicalMin} max={filters.physicalMax} onMin={(v) => setFilter('physicalMin', v)} onMax={(v) => setFilter('physicalMax', v)} />
             <RangeField label="Financial Progress (%)" step="1" limit="100" min={filters.financialMin} max={filters.financialMax} onMin={(v) => setFilter('financialMin', v)} onMax={(v) => setFilter('financialMax', v)} />
           </>
-        )}
+        )} */}
       </div>
     </div>
   )
@@ -394,11 +398,20 @@ export default function ProjectList() {
   }, [dropVersion])
 
   // Fields entered in the project form that the server does not store yet
+  // const allRows = useMemo(
+  //   () => projects.map((p) => toListRow(p, stages, dropDecisions)),
+  //   [projects, stages, dropDecisions]
+  // )
+
+
+  // The tab comes from current_stage_id; a project without one is listed nowhere
   const allRows = useMemo(
     () => projects.map((p) => toListRow(p, stages, dropDecisions)),
     [projects, stages, dropDecisions]
   )
 
+
+  
   const counts = useMemo(() => {
     const c = {}
     for (const r of allRows) c[r.tabKey] = (c[r.tabKey] ?? 0) + 1

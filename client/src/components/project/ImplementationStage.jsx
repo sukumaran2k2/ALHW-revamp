@@ -102,50 +102,67 @@ function useServerList({ project, records, updateRecords }, list) {
 
 // ── Progress card (saved to the server) ───────────────────────
 
-function ProgressCard({ project, saveProject, disabled }) {
-  const [form, setForm] = useState({
-    physicalProgress: project.physicalProgress ?? '',
-    financialProgress: project.financialProgress ?? '',
-    targetCompletionDate: project.targetCompletionDate ?? '',
-  })
-  const [status, setStatus] = useState({ type: null, text: '' })
-  const [busy, setBusy] = useState(false)
+// function ProgressCard({ project, saveProject, disabled }) {
+//   const [form, setForm] = useState({
+//     physicalProgress: project.physicalProgress ?? '',
+//     financialProgress: project.financialProgress ?? '',
+//   })
+//   const [status, setStatus] = useState({ type: null, text: '' })
+//   const [busy, setBusy] = useState(false)
+//   const pct = (key) => (id) => (
+//     <input id={id} type="number" min="0" max="100" step="1" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
+//   )
+//   const save = async () => {
+//     for (const key of ['physicalProgress', 'financialProgress']) {
+//       const v = num(form[key])
+//       if (v !== null && !(v >= 0 && v <= 100)) return setStatus({ type: 'error', text: 'Progress must be between 0 and 100.' })
+//     }
+//     setBusy(true)
+//     try {
+//       await saveProject(form)
+//       setStatus({ type: 'success', text: 'Progress saved.' })
+//     } catch (e) {
+//       setStatus({ type: 'error', text: e.message })
+//     } finally {
+//       setBusy(false)
+//     }
+//   }
+//   return (
+//     <HighlightCard>
+//       <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Overall progress</p>
+//       <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
+//         <WbField label="Physical Progress (%)">{pct('physicalProgress')}</WbField>
+//         <WbField label="Financial Progress (%)">{pct('financialProgress')}</WbField>
+//         {!disabled && (
+//           <WbButton variant="success" onClick={save} disabled={busy}>
+//             <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
+//           </WbButton>
+//         )}
+//       </div>
+//       <Alert type={status.type ?? 'info'}>{status.text}</Alert>
+//     </HighlightCard>
+//   )
+// }
+
+// ── Progress card (UI only: not connected to the server yet) ──
+
+function ProgressCard({ disabled }) {
+  const [form, setForm] = useState({ physicalProgress: '', financialProgress: '' })
   const pct = (key) => (id) => (
     <input id={id} type="number" min="0" max="100" step="1" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
   )
-  const save = async () => {
-    for (const key of ['physicalProgress', 'financialProgress']) {
-      const v = num(form[key])
-      if (v !== null && !(v >= 0 && v <= 100)) return setStatus({ type: 'error', text: 'Progress must be between 0 and 100.' })
-    }
-    setBusy(true)
-    try {
-      await saveProject(form)
-      setStatus({ type: 'success', text: 'Progress saved.' })
-    } catch (e) {
-      setStatus({ type: 'error', text: e.message })
-    } finally {
-      setBusy(false)
-    }
-  }
   return (
     <HighlightCard>
       <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Overall progress</p>
-      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
+      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
         <WbField label="Physical Progress (%)">{pct('physicalProgress')}</WbField>
         <WbField label="Financial Progress (%)">{pct('financialProgress')}</WbField>
-        <WbField label="Target Completion Date">
-          {(id) => (
-            <input id={id} type="date" value={form.targetCompletionDate} onChange={(e) => setForm({ ...form, targetCompletionDate: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
-          )}
-        </WbField>
         {!disabled && (
-          <WbButton variant="success" onClick={save} disabled={busy}>
-            <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
+          <WbButton variant="success" disabled title="Not connected yet">
+            <Save size={13} aria-hidden="true" /> Save Progress
           </WbButton>
         )}
       </div>
-      <Alert type={status.type ?? 'info'}>{status.text}</Alert>
     </HighlightCard>
   )
 }

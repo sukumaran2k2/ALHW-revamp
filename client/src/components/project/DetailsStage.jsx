@@ -17,7 +17,7 @@ const SECTIONS = [
 
 // Required fields of the old portal's form, by section
 const REQUIRED = {
-  general: { name: 'Project Name', cost: 'Project Cost', referenceNumber: 'Project Reference Number', brief: 'Project Brief', scope: 'Project Scope' },
+  general: { name: 'Project Name', cost: 'Project Cost', referenceNumber: 'Project Reference Number', brief: 'Project Brief'},
   funding: { fundingCategory: 'Funding Agency Category', plan: 'Plan', division: 'Division', department: 'Department' },
   location: {
     islandGroup: 'Island Group',
@@ -37,7 +37,6 @@ const FIELDS = [
   'remarks',
   'referenceNumber',
   'brief',
-  'scope',
   'fundingCategory',
   'fundingAgency',
   'plan',
@@ -55,8 +54,7 @@ const toForm = (project) => ({
   ...Object.fromEntries(FIELDS.map((key) => [key, project[key] ?? ''])),
   criticality: project.criticality ?? 'Not Available',
   // Projects entered before the Island field have only the free-text location
-  island: project.island ?? project.location ?? '',
-  expectedEndDate: project.expectedEndDate ?? project.targetCompletionDate ?? '',
+  island: project.island ?? '',
 })
 
 function validate(form) {
@@ -178,7 +176,7 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
     setStatus({ type: null, text: '' })
     try {
       // location is the older free-text place; it follows the island
-      await saveProject({ ...form, name: form.name.trim(), location: form.island })
+      await saveProject({ ...form, name: form.name.trim() })
       setStatus({ type: 'success', text: 'Project details saved.' })
     } catch (e) {
       setStatus({ type: 'error', text: e.message })
@@ -279,14 +277,7 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
                 </>
               )}
             </WbField>
-            <WbField label={<>Project Scope</>} required className="md:col-span-2">
-              {(id) => (
-                <>
-                  <textarea id={id} rows={3} value={form.scope} onChange={onInput('scope')} maxLength={2000} disabled={disabled} className={wbInput} />
-                  {err('scope')}
-                </>
-              )}
-            </WbField>
+           
           </div>
         </div>
       )}

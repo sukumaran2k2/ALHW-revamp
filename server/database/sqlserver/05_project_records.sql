@@ -39,7 +39,6 @@ INSERT INTO @columns (name, definition) VALUES
     -- Project Details form
     (N'reference_number',       N'NVARCHAR(100) NULL'),
     (N'brief',                  N'NVARCHAR(2000) NULL'),
-    (N'scope',                  N'NVARCHAR(2000) NULL'),
     (N'funding_category',       N'NVARCHAR(100) NULL'),
     (N'funding_agency',         N'NVARCHAR(200) NULL'),
     (N'plan_type',              N'NVARCHAR(50) NULL'),     -- Central Plans | State Sector Plans (PLAN is a reserved word)

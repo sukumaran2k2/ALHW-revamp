@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Check, Lock } from 'lucide-react'
-import { stageIndex } from '../../lib/projectWorkflow'
+import { projectStageOf, stageIndex } from '../../lib/projectWorkflow'
 import { useMasters } from '../../stores/useMasterStore'
 
 const labelOf = (stage) => stage.stepLabel || stage.name
@@ -56,7 +56,7 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
               <span className="rounded border border-white/15 bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider">
                 {project ? `${project.status === 'Dropped' ? 'View' : 'Edit'} Project: ${project.projectCode}` : 'New Project'}
               </span>
-              {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">{project.stage}</span>}
+              {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">{projectStageOf(stages, currentKey)}</span>}
               {statusBadge && <span className="inline-flex rounded-full bg-white p-0.5 shadow-sm">{statusBadge}</span>}
             </div>
             <h1 className="text-base font-bold leading-snug sm:text-lg">{project?.name ?? 'Add Project'}</h1>

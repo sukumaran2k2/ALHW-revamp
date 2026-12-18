@@ -3,7 +3,8 @@
 // Values a project has not been given yet (reference number, expected dates,
 // awarded / closure cost) show as "-".
 
-import { currentStageKey } from './projectWorkflow'
+// import { currentStageKey } from './projectWorkflow'
+import { currentStageKey, STAGE_KEY_BY_ID } from './projectWorkflow'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -13,12 +14,19 @@ export const stageTabs = (stages) => [
   { key: 'dropped', label: 'Dropped' },
 ]
 
+
 export const tabForKey = (tabs, key) => tabs.find((t) => t.key === key) ?? tabs[0]
 
 // Which tab a project belongs to: dropped projects leave their stage tab
-export function tabKeyOf(project, stages) {
+// export function tabKeyOf(project, stages) {
+//   if (project.status === 'Dropped') return 'dropped'
+//   return currentStageKey(project, stages)
+// }
+
+
+export function tabKeyOf(project) {
   if (project.status === 'Dropped') return 'dropped'
-  return currentStageKey(project, stages)
+  return STAGE_KEY_BY_ID[project.currentStageId] ?? null
 }
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
@@ -26,7 +34,7 @@ const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v)
 // "On time" or "Delayed by N days", from the target date and progress.
 // null when there is no target date to compare with.
 export function scheduleStatus(project, today = new Date()) {
-  const end = project.targetCompletionDate || project.expectedEndDate
+  const end = project.expectedEndDate
   if (!end) return null
   const due = new Date(`${String(end).slice(0, 10)}T00:00:00`)
   const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
@@ -59,12 +67,11 @@ export function toListRow(project, stages, dropDecisions = {}) {
     plan: project.plan ?? null,
     fundingCategory: project.fundingCategory ?? null,
     islandGroup: project.islandGroup ?? null,
-    // Projects entered before the Island field have only the free-text location
-    island: project.island ?? project.location ?? null,
+    island: project.island ?? null,
     estimatedStartDate: project.expectedStartDate ?? null,
-    estimatedEndDate: project.expectedEndDate ?? project.targetCompletionDate ?? null,
-    physicalProgress: num(project.physicalProgress),
-    financialProgress: num(project.financialProgress),
+    estimatedEndDate: project.expectedEndDate ?? null,
+    // physicalProgress: num(project.physicalProgress),
+    // financialProgress: num(project.financialProgress),
     scheduleLabel: schedule?.label ?? null,
     scheduleDelayed: schedule?.delayed ?? false,
     delayDays: schedule?.days ?? 0,
