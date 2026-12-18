@@ -137,8 +137,6 @@ async function sendWelcomeEmail(user, password) {
           <a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:#0b3a5b;color:#fff;text-decoration:none;padding:11px 26px;border-radius:6px;font-weight:bold">Sign in</a>
         </p>
         <p style="margin:0 0 12px">For security purposes, you are required to change this password when you first sign in.</p>
-        <p style="margin:0 0 20px">If you experience any difficulties or need technical assistance, please contact the support team at
-          <a href="mailto:${escapeHtml(supportEmail)}" style="color:#0b3a5b">${escapeHtml(supportEmail)}</a>.</p>
         <p style="margin:0">Warm regards,<br>
           <span style="color:#6b7280;font-size:12px">${escapeHtml(orgLine)}</span></p>
       </td></tr>
@@ -202,7 +200,6 @@ async function notifyPasswordChanged(user) {
       <p>Dear User,</p>
       <p>Welcome to the Alhw Portal!</p>
       <p>Your password has been successfully updated.</p>
-      <p>Should you experience any difficulties or require technical assistance, please contact the support team at <a href="mailto:${supportEmail}">${supportEmail}</a>.</p>
       <p>Warm regards,</p>
       <p>Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping &amp; Waterways</p>`
  
