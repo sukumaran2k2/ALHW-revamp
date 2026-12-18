@@ -97,6 +97,57 @@ async function issuePasswordReset(user, { purpose = 'reset' } = {}) {
   return sendMail({ to: user.email, ...mail })
 }
 
+/** Emails a new user their login email and starting password. Returns false if email is off. */
+async function sendWelcomeEmail(user, password) {
+  if (!isEmailEnabled()) return false
+
+  const appName = process.env.APP_NAME || 'the portal'
+  const loginUrl = `${appUrl()}/login`
+  const orgLine = 'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways'
+  const subject = `Your account on ${appName} has been created`
+
+  const text = [
+    `Hello ${user.userName},`,
+    '',
+    `Your account on ${appName} has been created successfully. Please find your login credentials below:`,
+    '',
+    `Login email: ${user.email}`,
+    `Password: ${password}`,
+    '',
+    `Sign in here: ${loginUrl}`,
+    '',
+    'For security purposes, you are required to change this password when you first sign in.',
+    '',
+    'Warm regards,',
+    orgLine,
+  ].join('\n')
+
+  const html = `
+  <div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:24px">
+    <table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:10px;overflow:hidden">
+      <tr><td style="background:#0b3a5b;color:#fff;padding:18px 24px;font-size:18px;font-weight:bold">${escapeHtml(appName)}</td></tr>
+      <tr><td style="padding:24px;color:#1f2937;font-size:14px;line-height:1.6">
+        <p style="margin:0 0 12px">Hello ${escapeHtml(user.userName)},</p>
+        <p style="margin:0 0 16px">Your account on ${escapeHtml(appName)} has been created successfully. Please find your login credentials below:</p>
+        <table style="margin:0 0 20px;font-size:14px">
+          <tr><td style="padding:4px 12px 4px 0;color:#6b7280">Login email</td><td><b>${escapeHtml(user.email)}</b></td></tr>
+          <tr><td style="padding:4px 12px 4px 0;color:#6b7280">Password</td><td><b>${escapeHtml(password)}</b></td></tr>
+        </table>
+        <p style="margin:0 0 24px;text-align:center">
+          <a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:#0b3a5b;color:#fff;text-decoration:none;padding:11px 26px;border-radius:6px;font-weight:bold">Sign in</a>
+        </p>
+        <p style="margin:0 0 12px">For security purposes, you are required to change this password when you first sign in.</p>
+        <p style="margin:0 0 20px">If you experience any difficulties or need technical assistance, please contact the support team at
+          <a href="mailto:${escapeHtml(supportEmail)}" style="color:#0b3a5b">${escapeHtml(supportEmail)}</a>.</p>
+        <p style="margin:0">Warm regards,<br>
+          <span style="color:#6b7280;font-size:12px">${escapeHtml(orgLine)}</span></p>
+      </td></tr>
+    </table>
+  </div>`
+
+  return sendMail({ to: user.email, subject, text, html })
+}
+
 /** Finds a live (unused, unexpired) token and its active user, or null. */
 async function findValidToken(token) {
   if (typeof token !== 'string' || token.length < 20 || token.length > 100) return null
@@ -133,14 +184,35 @@ async function notifyPasswordChanged(user) {
       return
     }
     const appName = process.env.APP_NAME || 'the portal'
-    const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
-    const message = `The password for account ${user.email} (${user.userName}) on ${appName} was updated successfully on ${when} (IST).`
-
+ 
+    const supportEmail = 'support@ntcpwc.iitm.ac.in'
+    const text = [
+      'Dear User,',
+      '',
+      'Welcome to the Alhw Portal!',
+      '',
+      'Your password has been successfully updated.',
+      '',
+      `Should you experience any difficulties or require technical assistance, please contact the support team at ${supportEmail}.`,
+      '',
+      'Warm regards,',
+      '',
+      'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways',
+    ].join('\n')
+ 
+    const html = `
+      <p>Dear User,</p>
+      <p>Welcome to the Alhw Portal!</p>
+      <p>Your password has been successfully updated.</p>
+      <p>Should you experience any difficulties or require technical assistance, please contact the support team at <a href="mailto:${supportEmail}">${supportEmail}</a>.</p>
+      <p>Warm regards,</p>
+      <p>Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping &amp; Waterways</p>`
+ 
     await sendMail({
       to,
       subject: `Password updated successfully - ${appName}`,
-      text: message,
-      html: `<p>${escapeHtml(message)}</p>`,
+      text,
+      html,
     })
   } catch (err) {
     console.error('[passwordReset] could not send confirmation email:', err.message)
@@ -170,4 +242,4 @@ async function resetPassword(token, newPassword) {
   return user
 }
 
-module.exports = { issuePasswordReset, findValidToken, findUsableResetToken, resetPassword, notifyPasswordChanged }
+module.exports = { issuePasswordReset, findValidToken, findUsableResetToken, resetPassword, notifyPasswordChanged,sendWelcomeEmail  }
