@@ -185,7 +185,6 @@ async function notifyPasswordChanged(user) {
     }
     const appName = process.env.APP_NAME || 'the portal'
  
-    const supportEmail = 'support@ntcpwc.iitm.ac.in'
     const text = [
       'Dear User,',
       '',
@@ -193,8 +192,7 @@ async function notifyPasswordChanged(user) {
       '',
       'Your password has been successfully updated.',
       '',
-      `Should you experience any difficulties or require technical assistance, please contact the support team at ${supportEmail}.`,
-      '',
+     
       'Warm regards,',
       '',
       'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways',
