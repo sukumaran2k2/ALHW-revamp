@@ -144,7 +144,6 @@ function useServerList({ project, records, updateRecords }, list) {
 function ProgressCard({ project, financialProgress, saveProject, disabled }) {
   const [form, setForm] = useState({
     physicalProgress: project.physicalProgress ?? '',
-    targetCompletionDate: project.targetCompletionDate ?? '',
   })
 
   const [status, setStatus] = useState({ type: null, text: '' })
@@ -186,7 +185,7 @@ function ProgressCard({ project, financialProgress, saveProject, disabled }) {
         Overall progress
       </p>
 
-      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
+      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
         <WbField label="Physical Progress (%)">
           {pct('physicalProgress')}
         </WbField>
@@ -198,24 +197,6 @@ function ProgressCard({ project, financialProgress, saveProject, disabled }) {
               type="text"
               value={`${financialProgress}%`}
               readOnly
-              className={`${wbInput} bg-ivory`}
-            />
-          )}
-        </WbField>
-
-        <WbField label="Target Completion Date">
-          {(id) => (
-            <input
-              id={id}
-              type="date"
-              value={form.targetCompletionDate}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  targetCompletionDate: e.target.value,
-                })
-              }
-              disabled={disabled}
               className={`${wbInput} bg-ivory`}
             />
           )}
@@ -299,6 +280,15 @@ function ExpenditureTab(props) {
   const list = useServerList(props, 'expenditures')
   const [editing, setEditing] = useState(null)
   const total = list.items.reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+    const sortedItems = [...list.items].sort((a, b) => {
+    const yearA = Number(String(a.financialYear).split('-')[0])
+    const yearB = Number(String(b.financialYear).split('-')[0])
+
+    return (
+      yearB - yearA ||
+      Number(b.month) - Number(a.month)
+    )
+  })
   const awarded = num(project.awardedCost) ?? num(project.cost)
   const tile = (label, value) => (
     <div className="rounded-xl border border-ink/10 bg-slate/40 px-4 py-3">
@@ -336,7 +326,7 @@ function ExpenditureTab(props) {
       </div>
       <Alert type="error">{list.error}</Alert>
       <WbTable
-        rows={list.items}
+        rows={sortedItems}
         empty="No expenditure added yet."
         columns={[
           {
@@ -350,18 +340,16 @@ function ExpenditureTab(props) {
             label: 'Expenditure ID',
             align: 'center',
             render: (r) => (
-              <span className="font-mono">{rowCode('EXP', r.id)}</span>
+              <span className="font-mono">
+                {rowCode('EXP', r.id)}
+              </span>
             ),
           },
           {
-            key: 'amount',
-            label: 'Expenditure (₹ Cr)',
+            key: 'month',
+            label: 'Month',
             align: 'center',
-            render: (r) => (
-              <span className="tnum font-medium text-ink">
-                {formatCrore(r.amount)}
-              </span>
-            ),
+            render: (r) => getMonthName(r.month),
           },
           {
             key: 'financialYear',
@@ -369,10 +357,14 @@ function ExpenditureTab(props) {
             align: 'center',
           },
           {
-            key: 'month',
-            label: 'Month',
+            key: 'amount',
+            label: 'Cost (₹ Cr)',
             align: 'center',
-            render: (r) => getMonthName(r.month),
+            render: (r) => (
+              <span className="tnum font-medium text-ink">
+                {formatCrore(r.amount)}
+              </span>
+            ),
           },
           {
             key: 'a',
@@ -383,7 +375,10 @@ function ExpenditureTab(props) {
                 disabled={disabled}
                 onEdit={() => setEditing({ ...r, month: String(r.month) })}
                 onDelete={() =>
-                  list.remove(r, `the expenditure for ${getMonthName(r.month)}`)
+                  list.remove(
+                    r,
+                    `the expenditure for ${getMonthName(r.month)}`
+                  )
                 }
               />
             ),
