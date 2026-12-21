@@ -1,7 +1,7 @@
 const crypto = require('crypto')
 const { User } = require('../models')
 const { ROLES } = require('../constants/roles')
-const { issuePasswordReset } = require('../services/passwordReset.service')
+const { issuePasswordReset ,sendWelcomeEmail } = require('../services/passwordReset.service')
 const { revokeUserSessions } = require('../services/session.service')
 const { checkMasterValues, activeRoleNames } = require('../services/master.service')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
@@ -46,6 +46,9 @@ exports.listUsers = async (req, res) => {
 // New accounts get an unguessable random password and an emailed link to set
 // their own; nobody (the Super Admin included) ever knows it.
 exports.createUser = async (req, res) => {
+  const defaultPassword = process.env.DEFAULT_USER_PASSWORD
+  if (!defaultPassword) throw new Error('DEFAULT_USER_PASSWORD is not set')
+
   const data = pick(req.body, EDITABLE)
   requireString(data.userName, 'Name')
   requireString(data.email, 'Email')
@@ -58,23 +61,23 @@ exports.createUser = async (req, res) => {
   try {
     user = await User.create({
       ...data,
-      password: crypto.randomBytes(24).toString('base64url'),
+      password: defaultPassword,   // hashed by the User model hook
+      mustChangePassword: true,
       active: true,
     })
   } catch (err) {
-    // Another request created a user with the same email in the meantime
     if (err.name === 'SequelizeUniqueConstraintError') throw conflict('A user with this email already exists')
     throw err
   }
 
-  let inviteSent = false
+  let emailSent = false
   try {
-    inviteSent = await issuePasswordReset(user)
+    emailSent = await sendWelcomeEmail(user, defaultPassword)
   } catch (err) {
-    console.error('[users] could not email the set-password link:', err.message)
+    console.error('[users] could not send the welcome email:', err.message)
   }
 
-  res.status(201).json({ ...user.toPublic(), inviteSent })
+  res.status(201).json({ ...user.toPublic(), emailSent })
 }
 
 exports.updateUser = async (req, res) => {

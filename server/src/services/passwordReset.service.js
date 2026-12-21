@@ -6,7 +6,7 @@ const { revokeUserSessions } = require('./session.service')
 const { badRequest } = require('../utils/httpError')
 
 const TTL_MS = {
-  reset: 30 * 60 * 1000, //       30 minutes for "forgot / reset password"
+  reset: 10 * 60 * 1000, //       30 minutes for "forgot / reset password"
   invite: 72 * 60 * 60 * 1000, // 3 days for a brand-new account
 }
 const MIN_PASSWORD = 8
@@ -28,8 +28,8 @@ function buildEmail({ user, link, purpose, minutes }) {
   const appName = process.env.APP_NAME || 'the portal'
   const subject = isInvite ? `Set your password for ${appName}` : `Reset your password for ${appName}`
   const intro = isInvite
-    ? `An account has been created for you on ${appName}. Your login ID is ${user.loginId}.`
-    : `We received a request to reset the password for your account (${user.loginId}).`
+    ? `An account has been created for you on ${appName}.  Your login email is ${user.email}.`
+    : `We received a request to reset the password for your account (${user.email}).`
   const action = isInvite ? 'Set password' : 'Reset password'
   const validity = minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`
 
@@ -97,6 +97,55 @@ async function issuePasswordReset(user, { purpose = 'reset' } = {}) {
   return sendMail({ to: user.email, ...mail })
 }
 
+/** Emails a new user their login email and starting password. Returns false if email is off. */
+async function sendWelcomeEmail(user, password) {
+  if (!isEmailEnabled()) return false
+
+  const appName = process.env.APP_NAME || 'the portal'
+  const loginUrl = `${appUrl()}/login`
+  const orgLine = 'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways'
+  const subject = `Your account on ${appName} has been created`
+
+  const text = [
+    `Hello ${user.userName},`,
+    '',
+    `Your account on ${appName} has been created successfully. Please find your login credentials below:`,
+    '',
+    `Login email: ${user.email}`,
+    `Password: ${password}`,
+    '',
+    `Sign in here: ${loginUrl}`,
+    '',
+    'For security purposes, you are required to change this password when you first sign in.',
+    '',
+    'Warm regards,',
+    orgLine,
+  ].join('\n')
+
+  const html = `
+  <div style="font-family:Arial,Helvetica,sans-serif;background:#f4f4f5;padding:24px">
+    <table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:10px;overflow:hidden">
+      <tr><td style="background:#0b3a5b;color:#fff;padding:18px 24px;font-size:18px;font-weight:bold">${escapeHtml(appName)}</td></tr>
+      <tr><td style="padding:24px;color:#1f2937;font-size:14px;line-height:1.6">
+        <p style="margin:0 0 12px">Hello ${escapeHtml(user.userName)},</p>
+        <p style="margin:0 0 16px">Your account on ${escapeHtml(appName)} has been created successfully. Please find your login credentials below:</p>
+        <table style="margin:0 0 20px;font-size:14px">
+          <tr><td style="padding:4px 12px 4px 0;color:#6b7280">Login email</td><td><b>${escapeHtml(user.email)}</b></td></tr>
+          <tr><td style="padding:4px 12px 4px 0;color:#6b7280">Password</td><td><b>${escapeHtml(password)}</b></td></tr>
+        </table>
+        <p style="margin:0 0 24px;text-align:center">
+          <a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:#0b3a5b;color:#fff;text-decoration:none;padding:11px 26px;border-radius:6px;font-weight:bold">Sign in</a>
+        </p>
+        <p style="margin:0 0 12px">For security purposes, you are required to change this password when you first sign in.</p>
+        <p style="margin:0">Warm regards,<br>
+          <span style="color:#6b7280;font-size:12px">${escapeHtml(orgLine)}</span></p>
+      </td></tr>
+    </table>
+  </div>`
+
+  return sendMail({ to: user.email, subject, text, html })
+}
+
 /** Finds a live (unused, unexpired) token and its active user, or null. */
 async function findValidToken(token) {
   if (typeof token !== 'string' || token.length < 20 || token.length > 100) return null
@@ -125,6 +174,46 @@ function checkNewPassword(password) {
   }
 }
 
+async function notifyPasswordChanged(user) {
+  try {
+    const to = process.env.MAIL_TO?.trim()
+    if (!to) {
+      console.warn('[passwordReset] MAIL_TO is not set; confirmation email skipped')
+      return
+    }
+    const appName = process.env.APP_NAME || 'the portal'
+ 
+    const text = [
+      'Dear User,',
+      '',
+      'Welcome to the Alhw Portal!',
+      '',
+      'Your password has been successfully updated.',
+      '',
+     
+      'Warm regards,',
+      '',
+      'Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping & Waterways',
+    ].join('\n')
+ 
+    const html = `
+      <p>Dear User,</p>
+      <p>Welcome to the Alhw Portal!</p>
+      <p>Your password has been successfully updated.</p>
+      <p>Warm regards,</p>
+      <p>Andaman Lakshadweep Harbour Works · Ministry of Ports, Shipping &amp; Waterways</p>`
+ 
+    await sendMail({
+      to,
+      subject: `Password updated successfully - ${appName}`,
+      text,
+      html,
+    })
+  } catch (err) {
+    console.error('[passwordReset] could not send confirmation email:', err.message)
+  }
+}
+
 /** Uses the token once, sets the new password and signs the user out everywhere. */
 async function resetPassword(token, newPassword) {
   checkNewPassword(newPassword)
@@ -144,7 +233,8 @@ async function resetPassword(token, newPassword) {
   })
 
   await revokeUserSessions(user.id, 'password_reset')
+  notifyPasswordChanged(user) // not awaited, so a slow mail server doesn't delay the response
   return user
 }
 
-module.exports = { issuePasswordReset, findValidToken, findUsableResetToken, resetPassword }
+module.exports = { issuePasswordReset, findValidToken, findUsableResetToken, resetPassword, notifyPasswordChanged,sendWelcomeEmail  }

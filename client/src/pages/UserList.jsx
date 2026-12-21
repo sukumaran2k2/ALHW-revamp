@@ -119,21 +119,21 @@ export default function UserList() {
   }
 
   const handleAddUser = async (form) => {
-    try {
-      const { inviteSent, ...created } = await createUser(form)
-      setUsers((prev) => [...prev, created])
-      report(
-        inviteSent ? 'success' : 'warning',
-        inviteSent
-          ? `Created ${created.userName}. A link to set the password has been emailed to ${created.email}.`
-          : `Created ${created.userName} (${created.email}), but no set-password email was sent (email may be turned off on this server).`
-      )
-      return true
-    } catch (err) {
-      report('error', `Could not add user: ${err.message}`)
-      return false
-    }
+  try {
+    const { emailSent, ...created } = await createUser(form)
+    setUsers((prev) => [...prev, created])
+    report(
+      emailSent ? 'success' : 'warning',
+      emailSent
+        ? `Created ${created.userName}. The login details have been emailed to ${created.email}.`
+        : `Created ${created.userName} (${created.email}), but the welcome email could not be sent. Check the server's email settings.`
+    )
+    return true
+  } catch (err) {
+    report('error', `Could not add user: ${err.message}`)
+    return false
   }
+}
 
   const handleSendResetLink = async (row) => {
     try {

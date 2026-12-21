@@ -1,5 +1,22 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Plus, Edit2, ChevronLeft, ChevronRight, Search, X, Inbox } from 'lucide-react'
+import {
+  Plus,
+  Edit2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  Search,
+  X,
+  Inbox,
+  Wallet,
+  ClipboardList,
+  Network,
+  Building,
+  MapPin,
+  Gauge,
+  Tag,
+  ShieldCheck,
+} from 'lucide-react'
 import { Alert, PageTitle } from '../components/ui'
 import { primaryBg } from '../components/styles'
 import { Toggle } from '../components/DataTable'
@@ -10,14 +27,14 @@ import { listMaster, createMaster, updateMaster } from '../api/masters'
 const PAGE_SIZE_OPTIONS = [10, 25, 50]
 
 const MASTER_TYPES = [
-  { key: 'fundingCategories', label: 'Funding Category' },
-  { key: 'plans', label: 'Plan' },
-  { key: 'divisions', label: 'Division' },
-  { key: 'departments', label: 'Department' },
-  { key: 'islands', label: 'Island' },
-  { key: 'criticalities', label: 'Criticality' },
-  { key: 'titles', label: 'Title' },
-  { key: 'userRoles', label: 'Role' },
+  { key: 'fundingCategories', label: 'Funding Category', icon: Wallet },
+  { key: 'plans', label: 'Plan', icon: ClipboardList },
+  { key: 'divisions', label: 'Division', icon: Network },
+  { key: 'departments', label: 'Department', icon: Building },
+  { key: 'islands', label: 'Island', icon: MapPin },
+  { key: 'criticalities', label: 'Criticality', icon: Gauge },
+  { key: 'titles', label: 'Title', icon: Tag },
+  { key: 'userRoles', label: 'Role', icon: ShieldCheck },
 ]
 
 const FORM_FIELDS = {
@@ -209,7 +226,8 @@ export default function MasterManagementPage() {
   const [togglingIds, setTogglingIds] = useState(() => new Set())
 
   const report = (t, text) => setFeedback({ type: t, text })
-  const label = MASTER_TYPES.find((m) => m.key === type).label
+  const master = MASTER_TYPES.find((m) => m.key === type)
+  const { label, icon: MasterIcon } = master
   const isIsland = type === 'islands'
   const showCode = type === 'userRoles'
   const columnCount = 4 + (isIsland ? 1 : 0) + (showCode ? 1 : 0)
@@ -331,38 +349,60 @@ export default function MasterManagementPage() {
       <PageTitle title="Master Management" subtitle="Manage the choices used in the project form" />
 
       <div className="rounded-xl border border-ink/10 bg-ivory shadow-sm">
-        {/* Card header: master picker + add button */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-xl border-b border-ink/10 bg-ink/[0.04] px-3 py-4 sm:px-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor="master-type" className="text-sm font-medium text-ink-dim">
-              Master
-            </label>
-            <select
-              id="master-type"
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="h-9 min-w-52 cursor-pointer rounded-md border !border-ink/12 bg-ivory px-2.5 text-sm font-semibold text-ink !outline-none !ring-0 !shadow-none focus:!border-ink/12 focus:!outline-none focus:!ring-0 focus:!shadow-none focus-visible:!outline-none"
-              style={{ outline: 'none', boxShadow: 'none' }}
+        {/* Card header: master picker + counts + add button */}
+        <div className="relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-t-xl border-b border-ink/10 bg-gradient-to-r from-slate to-ivory px-3 py-4 sm:px-5">
+          {/* accent bar on the left edge */}
+          <span className="absolute inset-y-0 left-0 w-1" style={primaryBg} aria-hidden="true" />
+
+          <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
+            <span
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-cream shadow-sm"
+              style={primaryBg}
+              aria-hidden="true"
             >
-              {MASTER_TYPES.map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            {!loading && (
-              <span className="text-xs text-ink-faint">
-              
-              </span>
-            )}
+              <MasterIcon size={20} strokeWidth={1.8} />
+            </span>
+
+            <div className="min-w-0">
+              <label
+                htmlFor="master-type"
+                className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-ink-faint"
+              >
+                Master
+              </label>
+              <div className="relative">
+                <select
+                  id="master-type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  className="h-9 min-w-56 cursor-pointer appearance-none rounded-lg border !border-ink/12 bg-ivory py-0 pl-3 pr-9 text-sm font-semibold text-ink shadow-sm transition-colors hover:!border-seal/40 !outline-none !ring-0 focus:!border-seal/50 focus:!outline-none focus:!ring-0 focus-visible:!outline-none"
+                  style={{ outline: 'none' }}
+                >
+                  {MASTER_TYPES.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={16}
+                  strokeWidth={2}
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-dim"
+                  aria-hidden="true"
+                />
+              </div>
+            </div>
           </div>
+
           <button
             onClick={() => setShowAdd(true)}
             disabled={loading}
-            className="flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold text-cream hover:opacity-90 disabled:opacity-60"
+            className="group flex h-10 items-center gap-2 rounded-lg pl-2 pr-4 text-sm font-semibold text-cream shadow-md transition-all hover:-translate-y-px hover:shadow-lg active:translate-y-0 disabled:pointer-events-none disabled:opacity-60"
             style={primaryBg}
           >
-            <Plus size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-white/15 transition-transform group-hover:rotate-90">
+              <Plus size={15} strokeWidth={2.2} aria-hidden="true" />
+            </span>
             Add {label}
           </button>
         </div>

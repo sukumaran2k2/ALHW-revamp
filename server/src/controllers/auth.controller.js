@@ -2,7 +2,7 @@ const { sequelize, User, UserSession } = require('../models')
 const config = require('../config/auth')
 const { verifyRecaptcha } = require('../services/recaptcha.service')
 const sessions = require('../services/session.service')
-const { issuePasswordReset, findUsableResetToken } = require('../services/passwordReset.service')
+const { issuePasswordReset, findUsableResetToken,notifyPasswordChanged } = require('../services/passwordReset.service')
 const { checkPassword } = require('../utils/passwordPolicy')
 const { HttpError, badRequest, unauthorized } = require('../utils/httpError')
 const { requireString } = require('../utils/validate')
@@ -171,6 +171,6 @@ exports.resetPassword = async (req, res) => {
     await record.update({ usedAt: new Date() }, { transaction })
   })
   await sessions.revokeUserSessions(user.id, 'password_reset')
-
+  notifyPasswordChanged(user) 
   res.json({ message: 'Your password has been changed. Please sign in with the new password.' })
 }
