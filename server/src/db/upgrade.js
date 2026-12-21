@@ -114,7 +114,11 @@ const REMOVED_COLUMNS = [
   ['mmt_project_stage', ['stage_key', 'step_label', 'step_hint']],
   ['tbl_project_substage', ['revised_start', 'revised_end']],
   ['tbl_user', ['login_id']],
-  ['tbl_project', ['tender_calls']],
+  // ['tbl_project', ['tender_calls']],
+   ['tbl_project', [
+    'tender_calls',
+    'stage',   
+  ]],
 ]
 
 

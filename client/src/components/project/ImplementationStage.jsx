@@ -1,9 +1,18 @@
 import { useState } from 'react'
-import { BarChart3, Gauge, IndianRupee, Plus, Save, Target } from 'lucide-react'
+// import { BarChart3, IndianRupee, Plus, Save, Target } from 'lucide-react'
+import {
+  BarChart3,
+  Gauge,
+  IndianRupee,
+  Plus,
+  Save,
+  Target,
+} from 'lucide-react'
 import { Alert } from '../ui'
 import { createProjectRow, deleteProjectRow, updateProjectRow } from '../../api/projects'
 import { formatCrore } from '../../lib/projectStatus'
 import { formatDate } from '../../lib/format'
+// import { financialYears } from '../../lib/projectWorkflow'
 import { financialYears, todayIso } from '../../lib/projectWorkflow'
 import { useMasters, withCurrent } from '../../stores/useMasterStore'
 import { rowCode } from './projectFiles'
@@ -15,8 +24,32 @@ const TABS = [
   { key: 'outcomes', label: 'Actual Outcomes', icon: BarChart3 },
 ]
 
-const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v))
+const MONTHS = [
+  { value: '4', label: 'April' },
+  { value: '5', label: 'May' },
+  { value: '6', label: 'June' },
+  { value: '7', label: 'July' },
+  { value: '8', label: 'August' },
+  { value: '9', label: 'September' },
+  { value: '10', label: 'October' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'December' },
+  { value: '1', label: 'January' },
+  { value: '2', label: 'February' },
+  { value: '3', label: 'March' },
+]
 
+const getMonthName = (month) =>
+  MONTHS.find((m) => Number(m.value) === Number(month))?.label ?? '-'
+
+const num = (value) => {
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
+
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
 // Add / edit modal for one row of a list; fields: [{ key, label, type, options, required, min, max }].
 // onSave saves on the server; its error is shown here.
 function RowModal({ title, fields, initial, validate, onSave, onClose }) {
@@ -52,7 +85,14 @@ function RowModal({ title, fields, initial, validate, onSave, onClose }) {
           <WbField key={f.key} label={f.label} required={f.required} className={f.wide ? 'sm:col-span-2' : ''}>
             {(id) =>
               f.options ? (
-                <SelectInput id={id} value={form[f.key]} onChange={(v) => setForm({ ...form, [f.key]: v })} options={f.options} />
+                // <SelectInput id={id} value={form[f.key]} onChange={(v) => setForm({ ...form, [f.key]: v })} options={f.options} />
+                <SelectInput
+                  id={id}
+                  value={form[f.key] ?? ''}
+                  onChange={(v) => setForm({ ...form, [f.key]: v })}
+                  options={f.options}
+                  placeholder={`-- Select ${f.label} --`}
+                />
               ) : (
                 <input
                   id={id}
@@ -101,68 +141,93 @@ function useServerList({ project, records, updateRecords }, list) {
 }
 
 // ── Progress card (saved to the server) ───────────────────────
+function ProgressCard({ project, financialProgress, saveProject, disabled }) {
+  const [form, setForm] = useState({
+    physicalProgress: project.physicalProgress ?? '',
+    targetCompletionDate: project.targetCompletionDate ?? '',
+  })
 
-// function ProgressCard({ project, saveProject, disabled }) {
-//   const [form, setForm] = useState({
-//     physicalProgress: project.physicalProgress ?? '',
-//     financialProgress: project.financialProgress ?? '',
-//   })
-//   const [status, setStatus] = useState({ type: null, text: '' })
-//   const [busy, setBusy] = useState(false)
-//   const pct = (key) => (id) => (
-//     <input id={id} type="number" min="0" max="100" step="1" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
-//   )
-//   const save = async () => {
-//     for (const key of ['physicalProgress', 'financialProgress']) {
-//       const v = num(form[key])
-//       if (v !== null && !(v >= 0 && v <= 100)) return setStatus({ type: 'error', text: 'Progress must be between 0 and 100.' })
-//     }
-//     setBusy(true)
-//     try {
-//       await saveProject(form)
-//       setStatus({ type: 'success', text: 'Progress saved.' })
-//     } catch (e) {
-//       setStatus({ type: 'error', text: e.message })
-//     } finally {
-//       setBusy(false)
-//     }
-//   }
-//   return (
-//     <HighlightCard>
-//       <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Overall progress</p>
-//       <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
-//         <WbField label="Physical Progress (%)">{pct('physicalProgress')}</WbField>
-//         <WbField label="Financial Progress (%)">{pct('financialProgress')}</WbField>
-//         {!disabled && (
-//           <WbButton variant="success" onClick={save} disabled={busy}>
-//             <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
-//           </WbButton>
-//         )}
-//       </div>
-//       <Alert type={status.type ?? 'info'}>{status.text}</Alert>
-//     </HighlightCard>
-//   )
-// }
+  const [status, setStatus] = useState({ type: null, text: '' })
+  const [busy, setBusy] = useState(false)
 
-// ── Progress card (UI only: not connected to the server yet) ──
-
-function ProgressCard({ disabled }) {
-  const [form, setForm] = useState({ physicalProgress: '', financialProgress: '' })
   const pct = (key) => (id) => (
-    <input id={id} type="number" min="0" max="100" step="1" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} disabled={disabled} className={`${wbInput} bg-ivory`} />
+    <input
+      id={id}
+      type="number"
+      min="0"
+      max="100"
+      step="1"
+      value={form[key]}
+      onChange={(e) =>
+        setForm({ ...form, [key]: e.target.value })
+      }
+      disabled={disabled}
+      className={`${wbInput} bg-ivory`}
+    />
   )
+  const save = async () => {
+    for (const key of ['physicalProgress']) {
+      const v = num(form[key])
+      if (v !== null && !(v >= 0 && v <= 100)) return setStatus({ type: 'error', text: 'Progress must be between 0 and 100.' })
+    }
+    setBusy(true)
+    try {
+      await saveProject(form)
+      setStatus({ type: 'success', text: 'Progress saved.' })
+    } catch (e) {
+      setStatus({ type: 'error', text: e.message })
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <HighlightCard>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">Overall progress</p>
-      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
-        <WbField label="Physical Progress (%)">{pct('physicalProgress')}</WbField>
-        <WbField label="Financial Progress (%)">{pct('financialProgress')}</WbField>
+      <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
+        Overall progress
+      </p>
+
+      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_1fr_auto]">
+        <WbField label="Physical Progress (%)">
+          {pct('physicalProgress')}
+        </WbField>
+
+        <WbField label="Financial Progress (%)">
+          {(id) => (
+            <input
+              id={id}
+              type="text"
+              value={`${financialProgress}%`}
+              readOnly
+              className={`${wbInput} bg-ivory`}
+            />
+          )}
+        </WbField>
+
+        <WbField label="Target Completion Date">
+          {(id) => (
+            <input
+              id={id}
+              type="date"
+              value={form.targetCompletionDate}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  targetCompletionDate: e.target.value,
+                })
+              }
+              disabled={disabled}
+              className={`${wbInput} bg-ivory`}
+            />
+          )}
+        </WbField>
+
         {!disabled && (
-          <WbButton variant="success" disabled title="Not connected yet">
-            <Save size={13} aria-hidden="true" /> Save Progress
+          <WbButton variant="success" onClick={save} disabled={busy}>
+            <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
           </WbButton>
         )}
       </div>
+      <Alert type={status.type ?? 'info'}>{status.text}</Alert>
     </HighlightCard>
   )
 }
@@ -178,7 +243,7 @@ function MilestonesTab(props) {
       <SectionHeader
         icon={Target}
         title="Milestone & Delay"
-        subtitle="Activities with their schedule, revised dates and progress"
+        subtitle="Monthly expenditure details (April – March)"
         actions={!disabled && <WbButton onClick={() => setEditing({})}><Plus size={13} aria-hidden="true" /> Add Activity</WbButton>}
       />
       <Alert type="error">{list.error}</Alert>
@@ -230,7 +295,6 @@ function MilestonesTab(props) {
 }
 
 function ExpenditureTab(props) {
-  const { quarters } = useMasters()
   const { project, disabled } = props
   const list = useServerList(props, 'expenditures')
   const [editing, setEditing] = useState(null)
@@ -247,8 +311,23 @@ function ExpenditureTab(props) {
       <SectionHeader
         icon={IndianRupee}
         title="Expenditure Details"
-        subtitle="Expenditure booked per financial year and quarter"
-        actions={!disabled && <WbButton onClick={() => setEditing({ financialYear: financialYears()[1] })}><Plus size={13} aria-hidden="true" /> Add Expenditure Details</WbButton>}
+        subtitle="Expenditure booked per financial year and month"
+        actions={
+          !disabled && (
+            <WbButton
+              onClick={() =>
+                setEditing({
+                  amount: '',
+                  financialYear: '',
+                  month: '',
+                })
+              }
+            >
+              <Plus size={13} aria-hidden="true" />
+              Add Expenditure Details
+            </WbButton>
+          )
+        }
       />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {tile(project.awardedCost ? 'Awarded Cost (₹ Cr)' : 'Project Cost (₹ Cr)', formatCrore(awarded))}
@@ -260,15 +339,54 @@ function ExpenditureTab(props) {
         rows={list.items}
         empty="No expenditure added yet."
         columns={[
-          { key: 'sl', label: 'S.No', render: (_, i) => i + 1 },
-          { key: 'id', label: 'Expenditure ID', render: (r) => <span className="font-mono">{rowCode('EXP', r.id)}</span> },
-          { key: 'amount', label: 'Expenditure (₹ Cr)', align: 'right', render: (r) => <span className="tnum font-medium text-ink">{formatCrore(r.amount)}</span> },
-          { key: 'financialYear', label: 'Financial Year' },
-          { key: 'quarter', label: 'Quarter' },
+          {
+            key: 'sl',
+            label: 'S.No',
+            align: 'center',
+            render: (_, i) => i + 1,
+          },
+          {
+            key: 'id',
+            label: 'Expenditure ID',
+            align: 'center',
+            render: (r) => (
+              <span className="font-mono">{rowCode('EXP', r.id)}</span>
+            ),
+          },
+          {
+            key: 'amount',
+            label: 'Expenditure (₹ Cr)',
+            align: 'center',
+            render: (r) => (
+              <span className="tnum font-medium text-ink">
+                {formatCrore(r.amount)}
+              </span>
+            ),
+          },
+          {
+            key: 'financialYear',
+            label: 'Financial Year',
+            align: 'center',
+          },
+          {
+            key: 'month',
+            label: 'Month',
+            align: 'center',
+            render: (r) => getMonthName(r.month),
+          },
           {
             key: 'a',
-            label: 'Edit',
-            render: (r) => <RowActions disabled={disabled} onEdit={() => setEditing(r)} onDelete={() => list.remove(r, `the expenditure of ${r.financialYear} ${r.quarter}`)} />,
+            label: 'Actions',
+            align: 'center',
+            render: (r) => (
+              <RowActions
+                disabled={disabled}
+                onEdit={() => setEditing({ ...r, month: String(r.month) })}
+                onDelete={() =>
+                  list.remove(r, `the expenditure for ${getMonthName(r.month)}`)
+                }
+              />
+            ),
           },
         ]}
       />
@@ -277,19 +395,47 @@ function ExpenditureTab(props) {
           title={editing.id ? 'Edit Expenditure Details' : 'Add Expenditure Details'}
           initial={editing}
           fields={[
-            { key: 'amount', label: 'Expenditure (₹ Cr)', type: 'number', min: 0, step: '0.01', required: true, wide: true },
-            { key: 'financialYear', label: 'Financial Year', options: financialYears(), required: true },
-            { key: 'quarter', label: 'Quarter', options: withCurrent(quarters, editing.quarter), required: true },
-          ]}
+          {
+            key: 'amount',
+            label: 'Expenditure (₹ Cr)',
+            type: 'number',
+            min: 0,
+            step: '0.01',
+            required: true,
+            wide: true,
+          },
+          {
+            key: 'financialYear',
+            label: 'Financial Year',
+            options: financialYears(),
+            required: true,
+          },
+          {
+            key: 'month',
+            label: 'Month',
+            options: MONTHS,
+            required: true,
+          },
+        ]}
           validate={(f) =>
             !(Number(f.amount) > 0)
               ? 'Expenditure must be more than 0.'
-              : list.items.some((i) => i.id !== f.id && i.financialYear === f.financialYear && i.quarter === f.quarter)
-                ? `Expenditure for ${f.financialYear} ${f.quarter} is already entered; edit that entry instead.`
+              : list.items.some(
+                  (i) =>
+                    i.id !== f.id &&
+                    i.financialYear === f.financialYear &&
+                    Number(i.month) === Number(f.month)
+                )
+                ? 'Expenditure for this month is already entered.'
                 : null
           }
           onSave={async (f) => {
-            await list.save({ ...f, amount: Number(f.amount) })
+            await list.save({
+              ...f,
+              amount: Number(f.amount),
+              month: Number(f.month),
+            })
+
             setEditing(null)
           }}
           onClose={() => setEditing(null)}
@@ -359,14 +505,51 @@ function OutcomesTab(props) {
 
 export default function ImplementationStage(props) {
   const [tab, setTab] = useState('milestones')
+
+  const TABS = [
+    { key: 'milestones', label: 'Milestone & Delay', icon: Target },
+    { key: 'expenditure', label: 'Expenditure Details', icon: IndianRupee },
+    { key: 'outcomes', label: 'Actual Outcomes', icon: BarChart3 },
+  ]
+
+  const expenditureTotal = (props.records?.expenditures ?? [])
+    .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+
+  const awarded =
+    num(props.project.awardedCost) ??
+    num(props.project.awardProjectCost) ??
+    num(props.project.cost)
+
+  const financialProgress =
+    awarded > 0
+      ? ((expenditureTotal / awarded) * 100).toFixed(2)
+      : '0.00'
+
   return (
     <div className="space-y-5">
-      <SectionHeader icon={Gauge} title="Under Implementation" subtitle={`Progress of the work as on ${formatDate(todayIso())}`} />
-      <ProgressCard project={props.project} saveProject={props.saveProject} disabled={props.disabled} />
-      <div role="tablist" aria-label="Implementation sections" className="flex overflow-x-auto overflow-y-hidden border-b border-ink/10">
+
+      <SectionHeader
+        icon={Gauge}
+        title="Under Implementation"
+        subtitle={`Progress of the work as on ${formatDate(todayIso())}`}
+      />
+
+      <ProgressCard
+        project={props.project}
+        financialProgress={financialProgress}
+        saveProject={props.saveProject}
+        disabled={props.disabled}
+      />
+
+      <div
+        role="tablist"
+        aria-label="Implementation sections"
+        className="flex overflow-x-auto overflow-y-hidden border-b border-ink/10"
+      >
         {TABS.map((t, i) => {
           const active = t.key === tab
           const Icon = t.icon
+
           return (
             <button
               key={t.key}
@@ -375,19 +558,85 @@ export default function ImplementationStage(props) {
               aria-selected={active}
               onClick={() => setTab(t.key)}
               className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-xs font-bold uppercase tracking-wider ${
-                active ? 'rounded-t-lg border-seal bg-seal/10 text-seal' : 'border-transparent text-ink-faint hover:text-ink'
+                active
+                  ? 'rounded-t-lg border-seal bg-seal/10 text-seal'
+                  : 'border-transparent text-ink-faint hover:text-ink'
               }`}
             >
-              <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${active ? 'bg-seal text-cream' : 'bg-ink/10'}`}>{i + 1}</span>
+              <span
+                className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                  active ? 'bg-seal text-cream' : 'bg-ink/10'
+                }`}
+              >
+                {i + 1}
+              </span>
+
               <Icon size={13} aria-hidden="true" />
               {t.label}
             </button>
           )
         })}
       </div>
+
       {tab === 'milestones' && <MilestonesTab {...props} />}
+
       {tab === 'expenditure' && <ExpenditureTab {...props} />}
+
       {tab === 'outcomes' && <OutcomesTab {...props} />}
+
     </div>
   )
 }
+
+
+// export default function ImplementationStage(props) {
+//   const [tab, setTab] = useState('milestones')
+
+//   const expenditureTotal = (props.records?.expenditures ?? [])
+//     .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+
+//   const awarded =
+//     num(props.project.awardedCost) ??
+//     num(props.project.awardProjectCost) ??
+//     num(props.project.cost)
+
+//   const financialProgress =
+//     awarded > 0
+//       ? ((expenditureTotal / awarded) * 100).toFixed(2)
+//       : '0.00'
+
+//   return (
+//     <div className="space-y-4">
+//       <ProgressCard
+//         project={props.project}
+//         financialProgress={financialProgress}
+//         saveProject={props.saveProject}
+//         disabled={props.disabled}
+//       />
+
+//       <div className="flex flex-wrap gap-2">
+//         {TABS.map(({ key, label, icon: Icon }) => (
+//           <button
+//             key={key}
+//             type="button"
+//             onClick={() => setTab(key)}
+//             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold ${
+//               tab === key
+//                 ? 'bg-amber-900 text-white'
+//                 : 'border border-ink/10 bg-white text-ink hover:bg-slate/40'
+//             }`}
+//           >
+//             <Icon size={15} aria-hidden="true" />
+//             {label}
+//           </button>
+//         ))}
+//       </div>
+
+//       {tab === 'milestones' && <MilestonesTab {...props} />}
+
+//       {tab === 'expenditure' && <ExpenditureTab {...props} />}
+
+//       {tab === 'outcomes' && <OutcomesTab {...props} />}
+//     </div>
+//   )
+// }

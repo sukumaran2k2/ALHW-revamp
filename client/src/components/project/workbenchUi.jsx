@@ -65,13 +65,43 @@ export function WbField({ label, required, hint, className = '', children }) {
   )
 }
 
-export function SelectInput({ id, value, onChange, options, disabled, placeholder = '-- Select --', required }) {
+export function SelectInput({
+  id,
+  value,
+  onChange,
+  options = [],
+  disabled,
+  placeholder = '-- Select --',
+  required,
+}) {
   return (
-    <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value)} disabled={disabled} required={required} className={wbInput}>
+    <select
+      id={id}
+      value={value ?? ''}
+      onChange={(e) => onChange(e.target.value)}
+      disabled={disabled}
+      required={required}
+      className={wbInput}
+    >
       <option value="">{placeholder}</option>
-      {options.map((o) => (
-        <option key={o}>{o}</option>
-      ))}
+
+      {options.map((option, index) => {
+        const optionValue =
+          typeof option === 'object'
+            ? option.value ?? option.id ?? ''
+            : option
+
+        const optionLabel =
+          typeof option === 'object'
+            ? option.label ?? option.name ?? option.value ?? ''
+            : option
+
+        return (
+          <option key={`${optionValue}-${index}`} value={String(optionValue)}>
+            {String(optionLabel)}
+          </option>
+        )
+      })}
     </select>
   )
 }

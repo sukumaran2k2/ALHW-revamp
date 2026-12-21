@@ -10,7 +10,7 @@ const {
   ProjectFile,
   sequelize,
 } = require('../models')
-const { DROP_DECIDER_ROLES } = require('../constants/roles')
+const { Op } = require('sequelize')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 
 const {
@@ -102,7 +102,7 @@ exports.getRecords = async (req, res) => {
     loadCostRevisions(project.id),
     loadDateRevisions(project.id),
     ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
-    ProjectExpenditure.findAll({ where, order: [['financialYear', 'ASC'], ['quarter', 'ASC']] }),
+    ProjectExpenditure.findAll({ where, order: [['year', 'ASC'], ['month', 'ASC']] }),
     ProjectOutcome.findAll({ where, order: [['id', 'ASC']] }),
     ProjectFile.findAll({ where, include: fileIncludes, order: [['id', 'ASC']] }),
   ])
@@ -320,13 +320,63 @@ function cleanActivity(body = {}) {
 const FINANCIAL_YEAR = /^(\d{4})-(\d{2})$/
 
 function cleanExpenditure(body = {}) {
-  const amount = requireNumber(body.amount, 'Expenditure', { min: 0 })
-  if (!(amount > 0)) throw badRequest('Expenditure must be more than 0')
-  const financialYear = requireString(body.financialYear, 'Financial Year')
-  const match = FINANCIAL_YEAR.exec(financialYear)
-  if (!match || (Number(match[1]) + 1) % 100 !== Number(match[2])) throw badRequest('Financial Year must look like 2026-27')
-  const quarter = requireString(body.quarter, 'Quarter')
-  return { amount, financialYear, quarter }
+  const amount = requireNumber(
+    body.amount,
+    'Expenditure',
+    { min: 0 }
+  )
+
+  if (!(amount > 0)) {
+    throw badRequest('Expenditure must be more than 0')
+  }
+
+  const financialYear = requireString(
+    body.financialYear,
+    'Financial Year'
+  )
+
+  // Supports both 2023-2024 and 2023-24
+  const match = /^(\d{4})-(\d{2}|\d{4})$/.exec(financialYear)
+
+  if (!match) {
+    throw badRequest('Invalid Financial Year')
+  }
+
+  const startYear = Number(match[1])
+  const endYear = match[2].length === 2
+    ? Number(`20${match[2]}`)
+    : Number(match[2])
+
+  if (endYear !== startYear + 1) {
+    throw badRequest('Invalid Financial Year')
+  }
+
+  const month = requireNumber(
+    body.month,
+    'Month',
+    { min: 1, max: 12, integer: true }
+  )
+
+  // April–December = starting year
+  // January–March = ending year
+  const year = String(
+    month >= 4 ? startYear : endYear
+  )
+
+  return {
+    amount,
+    financialYear,
+    month,
+    year,
+    quarter: getQuarter(month),
+  }
+}
+
+function getQuarter(month) {
+  if (month >= 4 && month <= 6) return 'Q1'
+  if (month >= 7 && month <= 9) return 'Q2'
+  if (month >= 10 && month <= 12) return 'Q3'
+  return 'Q4'
 }
 
 function cleanOutcome(body = {}) {
@@ -339,15 +389,90 @@ function cleanOutcome(body = {}) {
   }
 }
 
-// The quarter is in its master table, and has one entry per financial year
-async function checkExpenditure(projectId, row, exceptId) {
-  await checkMasterValues([[row.quarter, 'quarters', 'Quarter']])
-  const clash = await ProjectExpenditure.findOne({
-    where: { projectId, financialYear: row.financialYear, quarter: row.quarter },
-  })
-  if (clash && clash.id !== exceptId) {
-    throw conflict(`Expenditure for ${row.financialYear} ${row.quarter} is already entered; edit that entry instead`)
+function getAwardedCost(project) {
+  const attributes = Project.getAttributes()
+
+  const awardedField = Object.keys(attributes).find((key) =>
+    ['awardedCost', 'awardProjectCost'].includes(key) ||
+    ['awarded_cost', 'award_project_cost'].includes(attributes[key].field)
+  )
+
+  if (!awardedField) {
+    throw new Error(
+      'Awarded Cost field was not found in the Project model'
+    )
   }
+
+  return Number(project.get(awardedField) || 0)
+}
+
+async function checkExpenditure(project, row, exceptId, transaction) {
+  const clash = await ProjectExpenditure.findOne({
+    where: {
+      projectId: project.id,
+      financialYear: row.financialYear,
+      month: row.month,
+    },
+    transaction,
+  })
+
+  if (clash && clash.id !== exceptId) {
+    throw conflict(
+      `Expenditure for ${row.financialYear}, ${row.month} is already entered`
+    )
+  }
+
+  const where = { projectId: project.id }
+
+  if (exceptId) {
+    where.id = { [Op.ne]: exceptId }
+  }
+
+  const existingTotal = Number(
+    await ProjectExpenditure.sum('amount', {
+      where,
+      transaction,
+    }) || 0
+  )
+
+  const total = existingTotal + row.amount
+  const awardedCost = getAwardedCost(project)
+
+  if (awardedCost <= 0) {
+    throw badRequest('Please enter Awarded Cost before adding expenditure')
+  }
+
+  if (total > awardedCost) {
+    throw badRequest(
+      `Total expenditure cannot exceed Awarded Cost (₹ ${awardedCost} Cr)`
+    )
+  }
+}
+
+async function updateFinancialProgress(project, userId, transaction) {
+  const totalExpenditure = Number(
+    await ProjectExpenditure.sum('amount', {
+      where: { projectId: project.id },
+      transaction,
+    }) || 0
+  )
+
+  const awardedCost = getAwardedCost(project)
+
+  const financialProgress =
+    awardedCost > 0
+      ? Number(((totalExpenditure / awardedCost) * 100).toFixed(2))
+      : 0
+
+  await project.update(
+    {
+      financialProgress,
+      updatedBy: userId,
+    },
+    { transaction }
+  )
+
+  return financialProgress
 }
 
 // Outcome type and unit come from the master tables
@@ -375,30 +500,153 @@ exports.createRow = (name) => async (req, res) => {
   const list = LISTS[name]
   const project = await findEditableProject(req.params.id)
   const values = list.clean(req.body)
-  await list.check?.(project.id, values)
-  const row = await list.Model.create({
-    ...values,
-    projectId: project.id,
-    ...(list.Model.getAttributes().createdBy && { createdBy: req.user.id }),
-    updatedBy: req.user.id,
+
+  if (name !== 'expenditures') {
+    await list.check?.(project.id, values)
+
+    const row = await list.Model.create({
+      ...values,
+      projectId: project.id,
+      ...(list.Model.getAttributes().createdBy && {
+        createdBy: req.user.id,
+      }),
+      updatedBy: req.user.id,
+    })
+
+    return res.status(201).json(row)
+  }
+
+  let row
+
+  await sequelize.transaction(async (transaction) => {
+    const lockedProject = await Project.findByPk(project.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+
+    await checkExpenditure(lockedProject, values, null, transaction)
+
+    row = await ProjectExpenditure.create(
+      {
+        ...values,
+        projectId: project.id,
+        createdBy: req.user.id,
+        updatedBy: req.user.id,
+      },
+      { transaction }
+    )
+
+    await updateFinancialProgress(
+      lockedProject,
+      req.user.id,
+      transaction
+    )
   })
+
   res.status(201).json(row)
 }
+
 
 exports.updateRow = (name) => async (req, res) => {
   const list = LISTS[name]
   const project = await findEditableProject(req.params.id)
-  const row = await findRow(list, project.id, req.params.rowId)
   const values = list.clean(req.body)
-  await list.check?.(project.id, values, row.id)
-  await row.update({ ...values, updatedBy: req.user.id })
-  res.json(row)
+
+  if (name !== 'expenditures') {
+    const row = await findRow(list, project.id, req.params.rowId)
+
+    await list.check?.(project.id, values, row.id)
+
+    await row.update({
+      ...values,
+      updatedBy: req.user.id,
+    })
+
+    return res.json(row)
+  }
+
+  let updatedRow
+
+  await sequelize.transaction(async (transaction) => {
+    const lockedProject = await Project.findByPk(project.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+
+    const row = await ProjectExpenditure.findOne({
+      where: {
+        id: parseId(req.params.rowId, 'row id'),
+        projectId: project.id,
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+
+    if (!row) throw notFound('Expenditure not found')
+
+    await checkExpenditure(
+      lockedProject,
+      values,
+      row.id,
+      transaction
+    )
+
+    await row.update(
+      {
+        ...values,
+        updatedBy: req.user.id,
+      },
+      { transaction }
+    )
+
+    await updateFinancialProgress(
+      lockedProject,
+      req.user.id,
+      transaction
+    )
+
+    updatedRow = row
+  })
+
+  res.json(updatedRow)
 }
+
 
 exports.deleteRow = (name) => async (req, res) => {
   const list = LISTS[name]
   const project = await findEditableProject(req.params.id)
-  const row = await findRow(list, project.id, req.params.rowId)
-  await row.destroy()
+
+  if (name !== 'expenditures') {
+    const row = await findRow(list, project.id, req.params.rowId)
+    await row.destroy()
+    return res.status(204).end()
+  }
+
+  await sequelize.transaction(async (transaction) => {
+    const lockedProject = await Project.findByPk(project.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+
+    const row = await ProjectExpenditure.findOne({
+      where: {
+        id: parseId(req.params.rowId, 'row id'),
+        projectId: project.id,
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+
+    if (!row) throw notFound('Expenditure not found')
+
+    await row.destroy({ transaction })
+
+    await updateFinancialProgress(
+      lockedProject,
+      req.user.id,
+      transaction
+    )
+  })
+
   res.status(204).end()
 }

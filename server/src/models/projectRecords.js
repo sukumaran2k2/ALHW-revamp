@@ -103,14 +103,38 @@ const ProjectExpenditure = sequelize.define(
   {
     id: id(),
     projectId: projectId(),
+
     amount: decimal('amount', 12, 2),
-    financialYear: { type: DataTypes.STRING(9), allowNull: false }, // 2026-27
-    quarter: { type: DataTypes.STRING(2), allowNull: false }, // Q1..Q4
+
+    financialYear: {
+      type: DataTypes.STRING(9),
+      allowNull: false,
+    },
+
+    year: {
+      type: DataTypes.STRING(4),
+      allowNull: false,
+    },
+
+    month: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+
+    quarter: {
+      type: DataTypes.STRING(2),
+      allowNull: false,
+    },
+
     createdBy: userRef(),
     updatedBy: userRef(),
   },
   options('tbl_project_expenditure', [
-    { name: 'tbl_project_expenditure_project_year_quarter', unique: true, fields: ['project_id', 'financial_year', 'quarter'] },
+    {
+      name: 'tbl_project_expenditure_project_year_month',
+      unique: true,
+      fields: ['project_id', 'financial_year', 'month'],
+    },
   ])
 )
 

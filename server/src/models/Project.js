@@ -52,14 +52,23 @@ const Project = sequelize.define(
         return value === null || value === undefined ? value : Number(value)
       },
     },
-    // criticality are checked against their master tables by the controller
-    criticality: {
+    // Stage and criticality are checked against their master tables by the controller
+     criticality: {
       type: DataTypes.STRING(40),
       allowNull: false,
       defaultValue: 'Not Available',
     },
-    // physicalProgress: percent('physical_progress'),
-    // financialProgress: percent('financial_progress'),
+    location: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+    physicalProgress: percent('physical_progress'),
+    financialProgress: percent('financial_progress'),
+    targetCompletionDate: {
+      type: DataTypes.DATEONLY,
+      allowNull: true,
+      field: 'target_completion_date',
+    },
     remarks: {
       type: DataTypes.STRING(1000),
       allowNull: true,
