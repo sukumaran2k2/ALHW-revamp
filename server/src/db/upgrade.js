@@ -3,7 +3,7 @@
 // new columns, drops removed ones and replaces the old two-role rule. Every step checks first and
 // is safe to run on every start.
 const { ROLES } = require('../constants/roles')
-const { seedStages } = require('./lookups')
+// const { seedStages } = require('./lookups')
 
 const LEGACY_ROLE = 'Site Officer'
 
@@ -104,12 +104,19 @@ async function dropRoleEnum(sequelize) {
 // Revisions are now kept in tbl_project_date_revision.
 // Users sign in with their email, so tbl_user.login_id is dropped too, and
 // projects no longer record the number of tender calls.
-const REMOVED_TABLES = ['tbl_project_substage_revision', 'project_substage_revisions']
+// const REMOVED_TABLES = ['tbl_project_substage_revision', 'project_substage_revisions']
+const REMOVED_TABLES = [
+  'tbl_project_substage_revision',
+  'project_substage_revisions',
+]
+
 const REMOVED_COLUMNS = [
+  ['mmt_project_stage', ['stage_key', 'step_label', 'step_hint']],
   ['tbl_project_substage', ['revised_start', 'revised_end']],
   ['tbl_user', ['login_id']],
   ['tbl_project', ['tender_calls']],
 ]
+
 
 // SQL Server refuses to drop a column that a unique constraint, index or
 // default still uses: drop those first. (Postgres drops them with the column.)
@@ -240,7 +247,7 @@ async function upgradeDatabase(sequelize, models) {
   }
 
   // Before addMissingColumns, which cannot add a required column to a table with rows
-  await migrateSubstageIds(sequelize, qi, models)
+  // await migrateSubstageIds(sequelize, qi, models)
 
   for (const model of Object.values(models)) {
     if (typeof model?.getTableName === 'function') await addMissingColumns(qi, model)

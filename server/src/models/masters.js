@@ -24,6 +24,15 @@ function defineMaster(modelName, tableName, key, extra = {}) {
   )
 }
 
+// Move this ABOVE all models using lookupOptions
+const lookupOptions = (tableName) => ({
+  tableName,
+  underscored: true,
+  timestamps: true,
+  createdAt: 'created_date',
+  updatedAt: 'updated_date',
+})
+
 // Short code of a master row, as in the master table spec. Optional until
 // codes are agreed for the existing rows.
 const code = (field) => ({ code: { type: DataTypes.STRING(10), allowNull: true, field } })
@@ -47,36 +56,47 @@ const MmtTitle = defineMaster('MmtTitle', 'mmt_title', 'title')
 
 // Rows of the sub-stage date tables. The code and the API name a sub-stage by
 // its key, which must not change; tbl_project_substage stores the id.
-const MmtProjectSubstage = defineMaster('MmtProjectSubstage', 'mmt_project_substage', 'substage', {
-  key: { type: DataTypes.STRING(30), allowNull: false, unique: true, field: 'substage_key' },
-  // The stage whose screen shows it
-  stageId: { type: DataTypes.INTEGER, allowNull: false },
-  // Label of its "not applicable" tick box; empty when it always applies
-  notApplicableLabel: { type: DataTypes.STRING(100), allowNull: true },
-})
-
-// Lookup tables of the master table spec, laid out as it gives them. The app
-// still stores the stage and role as text on the project and user rows.
-const lookupOptions = (tableName) => ({
-  tableName,
-  underscored: true,
-  timestamps: true,
-  createdAt: 'created_date',
-  updatedAt: 'updated_date',
-})
+const MmtProjectSubstage = sequelize.define(
+  'MmtProjectSubstage',
+  {
+    id: {
+      type: DataTypes.INTEGER,
+      primaryKey: true,
+      autoIncrement: true,
+      field: 'sub_stage_id',
+    },
+    stageId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      field: 'stage_id',
+    },
+    name: {
+      type: DataTypes.STRING(200),
+      allowNull: false,
+      field: 'sub_stage_name',
+    },
+    status: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    createdBy: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    updatedBy: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+  },  
+  lookupOptions('mmt_project_sub_stage')
+)
 
 const MmtProjectStage = sequelize.define(
   'MmtProjectStage',
   {
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true, field: 'stage_id' },
     name: { type: DataTypes.STRING(100), allowNull: false, field: 'stage_name' },
-    // Which screen and rules the stage has in the code; must not change
-    key: { type: DataTypes.STRING(30), allowNull: true, field: 'stage_key' },
-    // The value tbl_project.stage holds; empty when no project is stored in it
-    projectStage: { type: DataTypes.STRING(40), allowNull: true },
-    // Heading and hint of its card in the project form
-    stepLabel: { type: DataTypes.STRING(100), allowNull: true },
-    stepHint: { type: DataTypes.STRING(150), allowNull: true },
     status: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     createdBy: { type: DataTypes.INTEGER, allowNull: true },
     updatedBy: { type: DataTypes.INTEGER, allowNull: true },

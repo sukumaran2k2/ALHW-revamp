@@ -7,6 +7,15 @@ const DropRequest = require('./DropRequest')
 const records = require('./projectRecords')
 const masters = require('./masters')
 
+// const {
+//   ProjectCostRevision,
+//   ProjectDateRevision,
+//   ProjectSubstage,
+//   ProjectActivity,
+//   ProjectExpenditure,
+//   ProjectOutcome,
+//   ProjectFile,
+// } = records
 const {
   ProjectCostRevision,
   ProjectDateRevision,
@@ -57,4 +66,15 @@ ProjectFile.belongsTo(masters.MmtProjectSubstage, { foreignKey: 'substageId', as
 
 const { MASTERS, ...masterModels } = masters
 
-module.exports = { sequelize, User, UserSession, PasswordResetToken, Project, DropRequest, ...records, ...masterModels, MASTERS }
+// module.exports = { sequelize, User, UserSession, PasswordResetToken, Project, DropRequest, ...records, ...masterModels, MASTERS }
+module.exports = {
+  sequelize,
+  User,
+  UserSession,
+  PasswordResetToken,
+  Project,
+  DropRequest,
+  ...records,
+  ...masterModels,
+  MASTERS,
+}

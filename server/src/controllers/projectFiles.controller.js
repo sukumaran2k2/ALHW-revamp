@@ -26,7 +26,10 @@ exports.uploadFile = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const { category, substage } = req.query
   if (!FILE_CATEGORIES[category]) throw badRequest('Unknown file category')
-  const master = category === 'substage' ? (await activeSubstages()).find((s) => s.key === substage) : null
+  const master =
+  category === 'substage'
+    ? (await activeSubstages()).find((s) => Number(s.id) === Number(substage))
+    : null
   if (category === 'substage' && !master) throw badRequest('Unknown sub-stage')
   const title = category === 'document' ? optionalText(req.query.title ?? '', 'Document Name', 200) : null
   if (category === 'document' && !title) throw badRequest('Document Name is required')

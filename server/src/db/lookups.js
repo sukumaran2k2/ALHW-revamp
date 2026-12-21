@@ -15,13 +15,34 @@ const {
 const { ROLES } = require('../constants/roles')
 
 // Ids and names as the spec gives them
+
 const PROJECT_STAGES = [
-  { id: 0, name: 'Not Started', key: 'details', projectStage: null, stepLabel: 'Project Details', stepHint: 'Details & location' },
-  { id: 1, name: 'Project Planning', key: 'planning', projectStage: 'Under Detailed Study', stepLabel: 'Project Planning (Prefeasibility)', stepHint: 'Prefeasibility & DPR preparation' },
-  { id: 2, name: 'Under Tendering', key: 'tendering', projectStage: 'Under Tendering', stepLabel: 'Under Tendering', stepHint: 'Tender & award of contract' },
-  { id: 3, name: 'Under Implementation', key: 'implementation', projectStage: 'Under Implementation', stepLabel: 'Under Implementation', stepHint: 'Progress, expenditure, outcomes' },
-  { id: 4, name: 'Completed', key: 'completion', projectStage: 'Project Completed', stepLabel: 'Project Completion', stepHint: 'Completion date & certificate' },
+  {
+    stageId: 1,
+    stageName: 'Project Planning',
+    status: true,
+    projectStage: 'Under Detailed Study',
+  },
+  {
+    stageId: 2,
+    stageName: 'Under Tendering',
+    status: true,
+    projectStage: 'Under Tendering',
+  },
+  {
+    stageId: 3,
+    stageName: 'Under Implementation',
+    status: true,
+    projectStage: 'Under Implementation',
+  },
+  {
+    stageId: 4,
+    stageName: 'Completed',
+    status: true,
+    projectStage: 'Project Completed',
+  },
 ]
+
 
 const PROJECT_SUBSTAGES = [
   { key: 'prefeasibility', name: 'Pre-feasibility Survey', stageId: 1, sortOrder: 1 },
@@ -42,38 +63,52 @@ const USER_ROLES = [
   [ROLES.NODAL_OFFICER, 'NO'],
 ]
 
+// async function seedStages() {
+//   if (!(await MmtProjectStage.count())) {
+//     await MmtProjectStage.bulkCreate(PROJECT_STAGES)
+//     console.log('[db] filled mmt_project_stage')
+//   }
+//   // Rows from before these columns existed
+//   for (const { id, key, projectStage, stepLabel, stepHint } of PROJECT_STAGES) {
+//     await MmtProjectStage.update({ key, projectStage, stepLabel, stepHint }, { where: { id, key: null } })
+//   }
+//   // Databases filled before this stage was relabelled; a label edited by hand is left alone
+//   const planning = PROJECT_STAGES.find((s) => s.key === 'planning')
+//   const [relabelled] = await MmtProjectStage.update(
+//     { stepLabel: planning.stepLabel },
+//     { where: { key: 'planning', stepLabel: 'Prefeasibility / DPR' } }
+//   )
+//   if (relabelled) console.log(`[db] mmt_project_stage: relabelled the planning stage "${planning.stepLabel}"`)
+//   const [rehinted] = await MmtProjectStage.update(
+//     { stepHint: planning.stepHint },
+//     { where: { key: 'planning', stepHint: 'Survey & DPR preparation' } }
+//   )
+//   if (rehinted) console.log(`[db] mmt_project_stage: changed the planning stage hint to "${planning.stepHint}"`)
+//   const tendering = PROJECT_STAGES.find((s) => s.key === 'tendering')
+//   const [renamed] = await MmtProjectStage.update(
+//     { stepLabel: tendering.stepLabel },
+//     { where: { key: 'tendering', stepLabel: 'Tendering / Award' } }
+//   )
+//   if (renamed) console.log(`[db] mmt_project_stage: relabelled the tendering stage "${tendering.stepLabel}"`)
+//   if (!(await MmtProjectSubstage.count())) {
+//     await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
+//     console.log('[db] filled mmt_project_substage')
+//   }
+// }
+
+
 async function seedStages() {
   if (!(await MmtProjectStage.count())) {
     await MmtProjectStage.bulkCreate(PROJECT_STAGES)
     console.log('[db] filled mmt_project_stage')
   }
-  // Rows from before these columns existed
-  for (const { id, key, projectStage, stepLabel, stepHint } of PROJECT_STAGES) {
-    await MmtProjectStage.update({ key, projectStage, stepLabel, stepHint }, { where: { id, key: null } })
-  }
-  // Databases filled before this stage was relabelled; a label edited by hand is left alone
-  const planning = PROJECT_STAGES.find((s) => s.key === 'planning')
-  const [relabelled] = await MmtProjectStage.update(
-    { stepLabel: planning.stepLabel },
-    { where: { key: 'planning', stepLabel: 'Prefeasibility / DPR' } }
-  )
-  if (relabelled) console.log(`[db] mmt_project_stage: relabelled the planning stage "${planning.stepLabel}"`)
-  const [rehinted] = await MmtProjectStage.update(
-    { stepHint: planning.stepHint },
-    { where: { key: 'planning', stepHint: 'Survey & DPR preparation' } }
-  )
-  if (rehinted) console.log(`[db] mmt_project_stage: changed the planning stage hint to "${planning.stepHint}"`)
-  const tendering = PROJECT_STAGES.find((s) => s.key === 'tendering')
-  const [renamed] = await MmtProjectStage.update(
-    { stepLabel: tendering.stepLabel },
-    { where: { key: 'tendering', stepLabel: 'Tendering / Award' } }
-  )
-  if (renamed) console.log(`[db] mmt_project_stage: relabelled the tendering stage "${tendering.stepLabel}"`)
+
   if (!(await MmtProjectSubstage.count())) {
     await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
     console.log('[db] filled mmt_project_substage')
   }
 }
+
 
 async function seedLookups() {
   await seedStages()

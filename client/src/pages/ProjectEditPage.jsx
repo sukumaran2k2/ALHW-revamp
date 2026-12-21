@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Loader2 } from 'lucide-react'
-import { deleteProjectFile, downloadProjectFile, getProject, getProjectRecords, updateProject, uploadProjectFile } from '../api/projects'
+import { ArrowLeft, Loader2, Check } from 'lucide-react'
+import {
+  deleteProjectFile,
+  downloadProjectFile,
+  getProject,
+  getProjectRecords,
+  updateProject,
+  uploadProjectFile,
+  } from '../api/projects'
 import { useProjectStore } from '../stores/useProjectStore'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
 import StageWorkbench from '../components/project/StageWorkbench'
@@ -9,14 +16,14 @@ import DetailsStage from '../components/project/DetailsStage'
 import ImplementationStage from '../components/project/ImplementationStage'
 import { CompletionStage, PlanningStage, TenderingStage } from '../components/project/DateStages'
 import { ProjectFilesContext } from '../components/project/projectFiles'
-import { currentStageKey } from '../lib/projectWorkflow'
+import { currentStageKey, STAGE_KEY_BY_ID } from '../lib/projectWorkflow'
 import { useMasters } from '../stores/useMasterStore'
 import { saveBlob } from '../lib/download'
 import { projectStatus } from '../lib/projectStatus'
 
 function Workbench({ project, initialRecords, onSaved }) {
   const { stages } = useMasters()
-  const currentKey = currentStageKey(project, stages)
+  const currentKey = currentStageKey(project)
   const [activeKey, setActiveKey] = useState(currentKey)
   const [records, setRecords] = useState(initialRecords)
   // Merges changes into the records: an object, or a function of the current records
@@ -51,17 +58,51 @@ function Workbench({ project, initialRecords, onSaved }) {
   const saveProject = async (changes) => onSaved(await updateProject(project.id, changes))
 
   // Saves the changes; the server decides the stage, and that stage is opened
-  const advance = async (_stageKey, extra = {}) => {
-    const saved = await updateProject(project.id, extra)
-    onSaved(saved)
-    setActiveKey(currentStageKey(saved, stages))
+  const [submitting, setSubmitting] = useState(false)
+
+  const advance = async (stageKey, extra = {}) => {
+    if (submitting) return
+
+    setSubmitting(true)
+
+    try {
+      const saved = await updateProject(project.id, {
+        ...extra,
+        submitMove: true,
+      })
+
+      onSaved(saved)
+      setActiveKey(stageKey)
+    } catch (error) {
+      console.error('Stage transition failed:', error)
+      throw error
+    } finally {
+      setSubmitting(false)
+    }
   }
+
   const { label, tone } = projectStatus(project)
-  const common = { project, records, updateRecords, saveProject, onSaved, disabled, onAdvance: advance }
+  const common = {
+    project,
+    records,
+    updateRecords,
+    saveProject,
+    onSaved,
+    disabled,
+    onAdvance: advance,
+    submitting,
+  }
 
   return (
     <ProjectFilesContext.Provider value={fileActions}>
-    <StageWorkbench project={project} statusBadge={<StatusBadge tone={tone}>{label}</StatusBadge>} currentKey={currentKey} activeKey={activeKey} onOpen={setActiveKey}>
+    <StageWorkbench
+  project={project}
+  statusBadge={<StatusBadge tone={tone}>{label}</StatusBadge>}
+  currentKey={currentKey}
+  activeKey={activeKey}
+  onOpen={setActiveKey}
+  submitting={submitting}
+>
       {disabled && (
         <Alert type="warning" className="mb-5">
           This project has been dropped and can no longer be edited.

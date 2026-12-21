@@ -13,13 +13,17 @@ export const getProjectRecords = (id) => api.get(`/projects/${id}/records`)
 // Returns { project, costRevisions }
 export const reviseProjectCost = (id, { cost, remarks }) => api.post(`/projects/${id}/cost-revisions`, { cost, remarks })
 
-// substages: { prefeasibility: { plannedStart, ... }, ... }; returns { substages }
-export const saveSubstages = (id, substages) => api.put(`/projects/${id}/substages`, { substages })
+// substages: { [substageId]: { plannedStart, plannedEnd, actualStart, actualEnd, notApplicable } }
+export const saveSubstages = (id, substages) =>
+  api.put(`/projects/${id}/substages`, { substages })
 
-// Returns { substages, dateRevisions }
+// substage is the database sub_stage_id
 export const reviseSubstageDates = (id, substage, { plannedStart, plannedEnd, remarks }) =>
-  api.post(`/projects/${id}/substages/${substage}/date-revisions`, { plannedStart, plannedEnd, remarks })
-
+  api.post(`/projects/${id}/substages/${substage}/date-revisions`, {
+    plannedStart,
+    plannedEnd,
+    remarks,
+  })
 // list: activities | expenditures | outcomes
 export const createProjectRow = (id, list, row) => api.post(`/projects/${id}/${list}`, row)
 export const updateProjectRow = (id, list, rowId, row) => api.put(`/projects/${id}/${list}/${rowId}`, row)

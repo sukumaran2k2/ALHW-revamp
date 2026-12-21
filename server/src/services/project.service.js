@@ -62,13 +62,24 @@ function toResponse(project) {
 // What a file needs loaded for fileToResponse
 const fileIncludes = [
   { association: 'user', attributes: ['id', 'userName'] },
-  { association: 'master', attributes: ['key'] },
+  { association: 'master', attributes: ['id', 'name'] },
 ]
 
-// A file as the API gives it: its sub-stage by key, not by id
+// A file as the API gives it: its sub-stage name
 function fileToResponse(file) {
-  const { master, substageId, ...rest } = file.get({ plain: true })
-  return { ...rest, substage: master?.key ?? null }
+  const { master, ...rest } = file.get({ plain: true })
+
+  return {
+    ...rest,
+    substageId: master?.id ?? null,
+    substage: master?.name ?? null,
+  }
 }
+
+// A file as the API gives it: its sub-stage by key, not by id
+// function fileToResponse(file) {
+//   const { master, substageId, ...rest } = file.get({ plain: true })
+//   return { ...rest, substage: master?.key ?? null }
+// }
 
 module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse }

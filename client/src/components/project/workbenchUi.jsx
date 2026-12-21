@@ -241,19 +241,42 @@ export function FilePick({ files = [], onPick, accept, disabled, label = 'Upload
 // with onRevise(row); onHistory(row) shows its changes.
 // Each row's documents are uploaded files of category "substage".
 
-export function SubStageTable({ rows, value = {}, saved = {}, onChange, onRevise, onHistory, disabled }) {
+export function SubStageTable({
+  rows,
+  value = {},
+  saved = {},
+  onChange,
+  onRevise,
+  onHistory,
+  disabled,
+}) {
   const { files, upload } = useProjectFiles()
-  const rowValue = (key) => value[key] ?? {}
-  const setRow = (key, changes) => onChange({ ...value, [key]: { ...rowValue(key), ...changes } })
+
+  // Use database sub-stage ID as the identity
+  const rowValue = (id) => value[String(id)] ?? {}
+
+  const setRow = (id, changes) => {
+    const key = String(id)
+
+    onChange({
+      ...value,
+      [key]: {
+        ...rowValue(key),
+        ...changes,
+      },
+    })
+  }
 
   const dateCell = (row, field, extra = {}) => {
-    const v = rowValue(row.key)
+    const id = String(row.id)
+    const v = rowValue(id)
+
     return (
       <input
         type="date"
         aria-label={`${row.name} ${field}`}
         value={v[field] ?? ''}
-        onChange={(e) => setRow(row.key, { [field]: e.target.value })}
+        onChange={(e) => setRow(id, { [field]: e.target.value })}
         disabled={disabled || v.notApplicable || extra.disabled}
         min={extra.min}
         max={extra.max}
@@ -262,51 +285,111 @@ export function SubStageTable({ rows, value = {}, saved = {}, onChange, onRevise
     )
   }
 
-  const th = 'border-l border-cream/15 px-3 py-2 text-center font-semibold first:border-l-0'
+  const th =
+    'border-l border-cream/15 px-3 py-2 text-center font-semibold first:border-l-0'
+
   return (
     <>
       <div className="overflow-x-auto rounded-xl border border-ink/10">
         <table className="min-w-full text-xs">
-          <thead className="text-[11px] uppercase tracking-wider text-cream" style={{ background: 'linear-gradient(90deg, var(--color-brown) 0%, var(--color-brown-deep) 100%)' }}>
+          <thead
+            className="text-[11px] uppercase tracking-wider text-cream"
+            style={{
+              background:
+                'linear-gradient(90deg, var(--color-brown) 0%, var(--color-brown-deep) 100%)',
+            }}
+          >
             <tr>
-              <th rowSpan={2} className={`${th} text-left`}>Sub-Stages</th>
-              <th colSpan={3} className={th}>Planned Date</th>
-              <th colSpan={2} className={th}>Actual Date</th>
+              <th rowSpan={2} className={`${th} text-left`}>
+                Sub-Stages
+              </th>
+              <th colSpan={3} className={th}>
+                Planned Date
+              </th>
+              <th colSpan={2} className={th}>
+                Actual Date
+              </th>
             </tr>
+
             <tr className="text-[10px]">
-              {['Start Date', 'End Date', 'Revision', 'Start Date', 'End Date'].map((h, i) => (
-                <th key={i} className={th}>{h}</th>
-              ))}
+              {['Start Date', 'End Date', 'Revision', 'Start Date', 'End Date'].map(
+                (h, i) => (
+                  <th key={i} className={th}>
+                    {h}
+                  </th>
+                )
+              )}
             </tr>
           </thead>
+
           <tbody className="divide-y divide-ink/8">
             {rows.map((row, i) => {
-              const v = rowValue(row.key)
-              const planned = saved[row.key] ?? {}
-              const hasPlanned = !!(planned.plannedStart || planned.plannedEnd)
+              const id = String(row.id)
+              const v = rowValue(id)
+              const planned = saved[id] ?? {}
+              const hasPlanned = !!(
+                planned.plannedStart || planned.plannedEnd
+              )
+
               return (
-                <tr key={row.key} className={`align-top ${i % 2 ? 'bg-slate/30' : 'bg-ivory'}`}>
+                <tr
+                  key={row.id}
+                  className={`align-top ${i % 2 ? 'bg-slate/30' : 'bg-ivory'}`}
+                >
                   <td className="min-w-[210px] px-3 py-3">
                     <p className="font-semibold text-ink">{row.name}</p>
+
                     {row.notApplicableLabel && (
                       <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-dim">
-                        <input type="checkbox" checked={!!v.notApplicable} disabled={disabled} onChange={(e) => setRow(row.key, { notApplicable: e.target.checked })} className="accent-seal" />
+                        <input
+                          type="checkbox"
+                          checked={!!v.notApplicable}
+                          disabled={disabled}
+                          onChange={(e) =>
+                            setRow(id, {
+                              notApplicable: e.target.checked,
+                            })
+                          }
+                          className="accent-seal"
+                        />
                         {row.notApplicableLabel}
                       </label>
                     )}
+
                     <div className="mt-2 border-t border-ink/8 pt-2">
                       <FilePick
-                        files={files.filter((f) => f.category === 'substage' && f.substage === row.key)}
+                        files={files.filter(
+                          (f) =>
+                            f.category === 'substage' &&
+                            Number(f.substageId) === Number(row.id)
+                        )}
                         disabled={disabled || v.notApplicable}
                         label="Upload document"
                         accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"
-                        onPick={(picked) => upload('substage', picked, { substage: row.key })}
+                        onPick={(picked) =>
+                          upload('substage', picked, {
+                            substage: row.id,
+                          })
+                        }
                       />
                     </div>
-                    {row.extra?.(v, (changes) => setRow(row.key, changes))}
+
+                    {row.extra?.(v, (changes) => setRow(id, changes))}
                   </td>
-                  <td className="px-2 py-3">{dateCell(row, 'plannedStart', { disabled: !!planned.plannedStart })}</td>
-                  <td className="px-2 py-3">{dateCell(row, 'plannedEnd', { min: v.plannedStart, disabled: !!planned.plannedEnd })}</td>
+
+                  <td className="px-2 py-3">
+                    {dateCell(row, 'plannedStart', {
+                      disabled: !!planned.plannedStart,
+                    })}
+                  </td>
+
+                  <td className="px-2 py-3">
+                    {dateCell(row, 'plannedEnd', {
+                      min: v.plannedStart,
+                      disabled: !!planned.plannedEnd,
+                    })}
+                  </td>
+
                   <td className="px-2 py-3">
                     <div className="flex justify-center gap-1.5">
                       {!disabled && (
@@ -314,20 +397,39 @@ export function SubStageTable({ rows, value = {}, saved = {}, onChange, onRevise
                           variant="pillInfo"
                           size="sm"
                           disabled={v.notApplicable || !hasPlanned}
-                          title={hasPlanned ? undefined : 'Save the planned dates first'}
+                          title={
+                            hasPlanned
+                              ? undefined
+                              : 'Save the planned dates first'
+                          }
                           onClick={() => onRevise(row)}
                           aria-label={`Revise planned dates of ${row.name}`}
                         >
                           <Pencil size={11} aria-hidden="true" /> Revise
                         </WbButton>
                       )}
-                      <WbButton variant="pillSuccess" size="sm" onClick={() => onHistory(row)} aria-label={`Planned date history of ${row.name}`}>
+
+                      <WbButton
+                        variant="pillSuccess"
+                        size="sm"
+                        onClick={() => onHistory(row)}
+                        aria-label={`Planned date history of ${row.name}`}
+                      >
                         <History size={11} aria-hidden="true" /> History
                       </WbButton>
                     </div>
                   </td>
-                  <td className="px-2 py-3">{dateCell(row, 'actualStart', { max: todayIso() })}</td>
-                  <td className="px-2 py-3">{dateCell(row, 'actualEnd', { min: v.actualStart, max: todayIso() })}</td>
+
+                  <td className="px-2 py-3">
+                    {dateCell(row, 'actualStart', { max: todayIso() })}
+                  </td>
+
+                  <td className="px-2 py-3">
+                    {dateCell(row, 'actualEnd', {
+                      min: v.actualStart,
+                      max: todayIso(),
+                    })}
+                  </td>
                 </tr>
               )
             })}
@@ -337,6 +439,7 @@ export function SubStageTable({ rows, value = {}, saved = {}, onChange, onRevise
     </>
   )
 }
+
 
 // Edit and delete buttons of a table row
 export const RowActions = ({ disabled, onEdit, onDelete }) =>

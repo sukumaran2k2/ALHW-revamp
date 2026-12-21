@@ -20,8 +20,13 @@ exports.listMasters = async (req, res) => {
   const [entries, stages, substages] = await Promise.all([lists, activeStages(), activeSubstages()])
   res.json({
     ...Object.fromEntries(entries),
-    stages: stages.map(({ id, key, name, projectStage, stepLabel, stepHint }) => ({ id, key, name, projectStage, stepLabel, stepHint })),
-    substages: substages.map(({ key, name, notApplicableLabel, stage }) => ({ key, name, notApplicableLabel, stageKey: stage.key })),
+    stages: stages.map(({ id, name, projectStage }) => ({ id, name, projectStage })),
+    substages: substages.map(({ id, name, notApplicableLabel, stageId }) => ({
+  id,
+  name,
+  notApplicableLabel,
+  stageId,
+})),
   })
 }
 

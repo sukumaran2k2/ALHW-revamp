@@ -1,31 +1,45 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, Check, Lock } from 'lucide-react'
-import { projectStageOf, stageIndex } from '../../lib/projectWorkflow'
+import { AlertCircle, ArrowLeft, Lock, Check } from 'lucide-react'
+import { projectStageOf } from '../../lib/projectWorkflow'
 import { useMasters } from '../../stores/useMasterStore'
 
-const labelOf = (stage) => stage.stepLabel || stage.name
+// Cards of the workbench; ids match mmt_project_stage.stage_id (0 = details)
+const CARDS = [
+  { key: 'details', id: 0, label: 'Project Details', hint: 'Details & location' },
+  { key: 'planning', id: 1, label: 'Prefeasibility / DPR', hint: 'Survey & DPR preparation' },
+  { key: 'tendering', id: 2, label: 'Tendering / Award', hint: 'Tender & award of contract' },
+  { key: 'implementation', id: 3, label: 'Under Implementation', hint: 'Progress, expenditure, outcomes' },
+  { key: 'completion', id: 4, label: 'Project Completion', hint: 'Completion date & certificate' },
+]
+const idxOf = (key) => CARDS.findIndex((c) => c.key === key)
 
 /**
  * Frame of the project form: a header strip (ID, stage, name) with the stage
  * cards under it, then the open stage. Stages after the project's current
- * stage are locked; earlier ones are done and can be reopened. Without a
- * project it frames the form for a new one, which has no stages yet.
+ * stage are locked; earlier ones are done and can be reopened.
  */
-export default function StageWorkbench({ project, statusBadge, currentKey, activeKey, onOpen, children }) {
+export default function StageWorkbench({
+  project,
+  statusBadge,
+  currentKey,
+  activeKey,
+  onOpen,
+  children,
+}) {
   const [lockNotice, setLockNotice] = useState('')
-  const { stages } = useMasters()
-  const currentIdx = stageIndex(stages, currentKey)
+  const { stages } = useMasters() // only for the stage text in the header
+  const currentIdx = idxOf(currentKey)
   const completed = currentKey === 'completion'
   // Completion is entered while the work is under implementation
   const reachableIdx = currentKey === 'implementation' ? currentIdx + 1 : currentIdx
 
-  const stateOf = (stage) => {
-    const idx = stageIndex(stages, stage.key)
-    if (stage.key === 'details') return idx === stageIndex(stages, activeKey) ? 'active' : 'done'
+  const stateOf = (card) => {
+    const idx = idxOf(card.key)
+    if (card.key === 'details') return card.key === activeKey ? 'active' : 'done'
     if (idx > reachableIdx) return 'locked'
-    const done = idx < currentIdx || (completed && stage.key === 'completion')
-    if (stage.key === activeKey) return done ? 'doneActive' : 'active'
+    const done = idx < currentIdx || (completed && card.key === 'completion')
+    if (card.key === activeKey) return done ? 'doneActive' : 'active'
     return done ? 'done' : 'current'
   }
 
@@ -37,14 +51,14 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
     current: 'border-white/40 bg-white/15 text-white hover:bg-white/25',
   }
 
-  const open = (stage) => {
-    if (stateOf(stage) === 'locked') {
-      const prev = stages[stageIndex(stages, stage.key) - 1]
-      setLockNotice(`"${labelOf(stage)}" opens once "${labelOf(prev)}" is submitted.`)
+  const open = (card) => {
+    if (stateOf(card) === 'locked') {
+      const prev = CARDS[idxOf(card.key) - 1]
+      setLockNotice(`"${card.label}" opens once "${prev.label}" is submitted.`)
       return
     }
     setLockNotice('')
-    onOpen(stage.key)
+    onOpen(card.key)
   }
 
   return (
@@ -56,11 +70,22 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
               <span className="rounded border border-white/15 bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider">
                 {project ? `${project.status === 'Dropped' ? 'View' : 'Edit'} Project: ${project.projectCode}` : 'New Project'}
               </span>
-              {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">{projectStageOf(stages, currentKey)}</span>}
+              {/* {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold"> {projectStageOf(stages, currentKey) || `${currentKey}`}</span>} */}
+              {project && (
+  <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">
+    {stages?.find(
+      (stage) => Number(stage.id ?? stage.stage_id) === Number(project.currentStageId ?? project.current_stage_id)
+    )?.stage_name || stages?.find(
+      (stage) => Number(stage.id ?? stage.stage_id) === Number(project.currentStageId ?? project.current_stage_id)
+    )?.name || ''}
+  </span>
+)}
               {statusBadge && <span className="inline-flex rounded-full bg-white p-0.5 shadow-sm">{statusBadge}</span>}
             </div>
             <h1 className="text-base font-bold leading-snug sm:text-lg">{project?.name ?? 'Add Project'}</h1>
-          </div>
+         </div>
+
+     
           <Link
             to="/projects"
             className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/15 bg-white/10 px-4 py-2 text-xs font-semibold text-white/90 hover:bg-white/20 sm:self-center"
@@ -71,32 +96,34 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
 
         {project && (
           <nav aria-label="Project stages" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-            {stages.map((stage) => {
-              const state = stateOf(stage)
+            {CARDS.map((card) => {
+              const state = stateOf(card)
               const isDone = state === 'done' || state === 'doneActive'
               return (
                 <button
-                  key={stage.key}
+                  key={card.key}
                   type="button"
-                  onClick={() => open(stage)}
-                  aria-current={stage.key === activeKey ? 'step' : undefined}
+                  onClick={() => open(card)}
+                  aria-current={card.key === activeKey ? 'step' : undefined}
                   aria-disabled={state === 'locked'}
-                  title={state === 'locked' ? 'Locked' : labelOf(stage)}
+                  title={state === 'locked' ? 'Locked' : card.label}
                   className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${cardCls[state]}`}
                 >
                   <span className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold tracking-widest opacity-80">{stage.key === 'details' ? 'DETAILS' : `STAGE 0${stage.id}`}</span>
+                    <span className="text-[10px] font-bold tracking-widest opacity-80">
+                      {card.key === 'details' ? 'DETAILS' : `STAGE 0${card.id}`}
+                    </span>
                     <span
                       className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-bold ${
                         state === 'active' ? 'bg-seal text-cream' : 'bg-white/25'
                       }`}
                       aria-hidden="true"
                     >
-                      {state === 'locked' ? <Lock size={10} /> : isDone ? <Check size={11} strokeWidth={3} /> : stage.id}
+                      {state === 'locked' ? <Lock size={10} /> : isDone ? <Check size={11} strokeWidth={3} /> : card.id}
                     </span>
                   </span>
-                  <span className="mt-1.5 text-xs font-bold leading-tight">{labelOf(stage)}</span>
-                  <span className="mt-0.5 truncate text-[10px] opacity-75">{state === 'locked' ? 'Locked' : stage.stepHint}</span>
+                  <span className="mt-1.5 text-xs font-bold leading-tight">{card.label}</span>
+                  <span className="mt-0.5 truncate text-[10px] opacity-75">{state === 'locked' ? 'Locked' : card.hint}</span>
                 </button>
               )
             })}
@@ -111,6 +138,7 @@ export default function StageWorkbench({ project, statusBadge, currentKey, activ
       )}
 
       <div className="p-4 sm:p-6">{children}</div>
+      
     </div>
   )
 }

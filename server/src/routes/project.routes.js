@@ -27,7 +27,7 @@ router.post('/:id/drop-requests', requireRole(ROLES.NODAL_OFFICER), projects.cre
 router.get('/:id/records', records.getRecords)
 router.post('/:id/cost-revisions', records.reviseCost)
 router.put('/:id/substages', records.saveSubstages)
-router.post('/:id/substages/:key/date-revisions', records.reviseSubstageDates)
+router.post('/:id/substages/:substageId/date-revisions', records.reviseSubstageDates)
 for (const list of ['activities', 'expenditures', 'outcomes']) {
   router.post(`/:id/${list}`, records.createRow(list))
   router.put(`/:id/${list}/:rowId`, records.updateRow(list))

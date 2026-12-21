@@ -1,54 +1,137 @@
-import { useState } from 'react'
+// import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Award, ClipboardCheck, FileSearch, Save } from 'lucide-react'
 import { Alert } from '../ui'
 import { reviseSubstageDates, saveSubstages } from '../../api/projects'
-import { projectStageOf, todayIso } from '../../lib/projectWorkflow'
+// import { projectStageOf, todayIso } from '../../lib/projectWorkflow'
+import {
+  projectStageOf,
+  currentStageKey,
+  todayIso,
+} from '../../lib/projectWorkflow'
 import { useMasters } from '../../stores/useMasterStore'
 import { useProjectFiles } from './projectFiles'
 import { PlannedDateHistoryModal, RevisePlannedDatesModal } from './PlannedDateModals'
 import { FilePick, SectionHeader, SubStageTable, SubmitBar, WbButton, WbField, wbCellInput, wbInput } from './workbenchUi'
 
 // Every applicable sub-stage has its actual end date
-const allDone = (rows, value = {}) => rows.length > 0 && rows.every((r) => value[r.key]?.notApplicable || value[r.key]?.actualEnd)
+const allDone = (rows, value = {}) =>
+  rows.length > 0 &&
+  rows.every((row) => {
+    const v = value[String(row.id)]
+    return Boolean(
+      v?.notApplicable ||
+      (v?.actualStart && v?.actualEnd)
+    )
+  })
+
 
 // The sub-stages a stage's screen shows, from the master table
-const substagesOf = (substages, stageKey) => substages.filter((s) => s.stageKey === stageKey)
+// const substagesOf = (substages, stageKey) => substages.filter((s) => s.stageKey === stageKey)
+
+// Get sub-stages using the stage IDs from the database
+const STAGE_NAME_BY_KEY = {
+  planning: 'Project Planning',
+  tendering: 'Under Tendering',
+  implementation: 'Under Implementation',
+  completion: 'Completed',
+}
+
+const substagesOf = (substages, stages, stageKey) => {
+  const stageName = STAGE_NAME_BY_KEY[stageKey]
+
+  const stage = stages.find(
+    (s) => s.name?.trim().toLowerCase() === stageName?.toLowerCase()
+  )
+
+  if (!stage) return []
+
+  return substages
+    .filter((s) => Number(s.stageId ?? s.stage_id) === Number(stage.id ?? stage.stageId))
+    .map((s) => ({
+      ...s,
+      // Normalize DB substage ID so the rest of the component uses row.id
+      id: s.id ?? s.subStageId ?? s.sub_stage_id,
+    }))
+    .filter((s) => s.id != null)
+}
 
 // What the server takes for the given rows. Planned dates are sent only when
 // first entered: saved ones change with a revision.
+// What the server takes for the given rows.
 const substagePayload = (rows, value, saved) =>
   Object.fromEntries(
-    rows.map(({ key }) => {
-      const v = value[key] ?? {}
-      const planned = ['plannedStart', 'plannedEnd'].filter((f) => v[f] && !saved[key]?.[f])
+    rows.map((row) => {
+      const id = String(row.id)
+      const v = value[id] ?? {}
+      const savedValue = saved[id] ?? {}
+
+      // Actual dates being saved should not block planned dates.
+      const wasPlannedSaved = Boolean(
+        savedValue.plannedStart || savedValue.plannedEnd
+      )
+
+      const planned = wasPlannedSaved
+        ? []
+        : ['plannedStart', 'plannedEnd']
+
       return [
-        key,
+        id,
         {
-          ...Object.fromEntries(planned.map((f) => [f, v[f]])),
-          actualStart: v.actualStart ?? null,
-          actualEnd: v.actualEnd ?? null,
+          ...Object.fromEntries(
+            planned.map((field) => [field, v[field] || null])
+          ),
+          actualStart: v.actualStart || null,
+          actualEnd: v.actualEnd || null,
           notApplicable: v.notApplicable ?? false,
         },
       ]
     })
   )
 
+
 // The date table of a stage: local edits, saved to the server on demand
 function useSubstages(rows, { project, records, updateRecords }) {
   const saved = records.substages ?? {}
   const [value, setValue] = useState(saved)
+
+  useEffect(() => {
+    setValue(saved)
+  }, [records.substages])
   const apply = ({ substages }) => {
     updateRecords({ substages })
     setValue(substages)
   }
   const save = async () => apply(await saveSubstages(project.id, substagePayload(rows, value, saved)))
   // Only the planned dates are taken over: other edits of the table may be unsaved
-  const revise = async (key, revision) => {
-    const { substages, dateRevisions } = await reviseSubstageDates(project.id, key, revision)
-    updateRecords({ substages, dateRevisions })
-    const { plannedStart, plannedEnd } = substages[key]
-    setValue((v) => ({ ...v, [key]: { ...v[key], plannedStart, plannedEnd } }))
+const revise = async (row, revision) => {
+  const id = row?.id ?? row?.subStageId ?? row?.sub_stage_id
+
+  if (id == null) {
+    console.error('Substage ID missing:', row)
+    throw new Error('Substage ID is missing.')
   }
+
+  const { substages, dateRevisions } = await reviseSubstageDates(
+    project.id,
+    id,
+    revision
+  )
+
+  updateRecords({ substages, dateRevisions })
+
+  const updated = substages[String(id)] ?? {}
+
+  setValue((v) => ({
+    ...v,
+    [String(id)]: {
+      ...v[String(id)],
+      plannedStart: updated.plannedStart,
+      plannedEnd: updated.plannedEnd,
+    },
+  }))
+}
+
   return { value, setValue, save, saved, revise, revisions: records.dateRevisions ?? [] }
 }
 
@@ -72,9 +155,11 @@ function useStageStatus() {
 }
 
 // The date table with the Revise and History windows of its planned dates
+// The date table with the Revise and History windows of its planned dates
 function StageDateTable({ rows, table, disabled, onRevised }) {
-  const [open, setOpen] = useState(null) // { mode: 'revise' | 'history', row }
+  const [open, setOpen] = useState(null)
   const close = () => setOpen(null)
+
   return (
     <>
       <SubStageTable
@@ -86,20 +171,28 @@ function StageDateTable({ rows, table, disabled, onRevised }) {
         onRevise={(row) => setOpen({ mode: 'revise', row })}
         onHistory={(row) => setOpen({ mode: 'history', row })}
       />
+
       {open?.mode === 'revise' && (
         <RevisePlannedDatesModal
           name={open.row.name}
-          current={table.saved[open.row.key]}
+          current={table.saved[String(open.row.id)]}
           onClose={close}
           onRevise={async (revision) => {
-            await table.revise(open.row.key, revision)
+            await table.revise(open.row, revision)
             close()
             onRevised(`${open.row.name}: planned dates revised.`)
           }}
         />
       )}
+
       {open?.mode === 'history' && (
-        <PlannedDateHistoryModal name={open.row.name} revisions={table.revisions.filter((r) => r.substage === open.row.key)} onClose={close} />
+        <PlannedDateHistoryModal
+          name={open.row.name}
+          revisions={table.revisions.filter(
+            (r) => Number(r.substageId) === Number(open.row.id)
+          )}
+          onClose={close}
+        />
       )}
     </>
   )
@@ -125,8 +218,8 @@ function StageFooter({ disabled, isCurrent, busy, canAdvance, advanceLabel, adva
 
 export function PlanningStage({ disabled, isCurrent, onAdvance, ...props }) {
   const { stages, substages } = useMasters()
-  const rows = substagesOf(substages, 'planning')
-  const nextStage = projectStageOf(stages, 'tendering')
+  const rows = substagesOf(substages, stages, 'planning')
+  const nextStage = 'Under Tendering'
   const table = useSubstages(rows, props)
   const s = useStageStatus()
 
@@ -159,8 +252,8 @@ export function PlanningStage({ disabled, isCurrent, onAdvance, ...props }) {
 export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const { project, saveProject } = props
   const { stages, substages } = useMasters()
-  const tenderingRows = substagesOf(substages, 'tendering')
-  const nextStage = projectStageOf(stages, 'implementation')
+  const tenderingRows = substagesOf(substages, stages, 'tendering')
+  const nextStage = 'Under Implementation'
   const table = useSubstages(tenderingRows, props)
   const [awardedCost, setAwardedCost] = useState(project.awardedCost ?? '')
   const s = useStageStatus()
@@ -173,7 +266,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
 
   // The Award of Contract row also takes the awarded cost
   const rows = tenderingRows.map((r) =>
-    r.key === 'award'
+    r.name === 'Award of Contract'
       ? {
           ...r,
           extra: () => (
@@ -228,7 +321,7 @@ export function CompletionStage({ project, saveProject, disabled, isCurrent, onA
   })
   const s = useStageStatus()
   const { stages } = useMasters()
-  const done = project.stage === projectStageOf(stages, 'completion')
+  const done = currentStageKey(project, stages) === 'completion'
   const valid = form.actualCompletionDate && Number(form.closureCost) > 0
 
   return (

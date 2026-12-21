@@ -2,10 +2,26 @@
 // from the database (useMasters().stages / .substages). Their keys say which
 // screen and rules they have: details, planning, tendering, implementation, completion.
 
-export const stageIndex = (stages, key) => stages.findIndex((s) => s.key === key)
+export const stageIndex = (stages, key) => stages.findIndex((s) => STAGE_KEY_BY_ID[s.id] === key)
 
-// The value a project stores for the stage with this key
-export const projectStageOf = (stages, key) => stages.find((s) => s.key === key)?.projectStage
+export const STAGE_KEY_BY_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
+
+export const projectStageOf = (stages, key) => stages.find((s) => STAGE_KEY_BY_ID[s.id] === key)?.projectStage
+// export const projectStageOf = (stages = [], key) =>
+//   stages.find((s) => Number(s.id) === Number(
+//     Object.keys(STAGE_KEY_BY_ID).find(
+//       (id) => STAGE_KEY_BY_ID[id] === key
+//     )
+//   ))?.projectStage
+
+// The key of the stage a project is in, from current_stage_id
+export function currentStageKey(project) {
+  const id = Number(
+    project?.currentStageId ?? project?.current_stage_id
+  )
+
+  return STAGE_KEY_BY_ID[id] ?? 'planning'
+}
 
 // "2026-27" style financial years from 2015-16 to next year
 export function financialYears(today = new Date()) {
@@ -15,11 +31,5 @@ export function financialYears(today = new Date()) {
   return years
 }
 
-export const STAGE_KEY_BY_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
-
-// The key of the stage a project is in, from current_stage_id
-export function currentStageKey(project) {
-  return STAGE_KEY_BY_ID[project.currentStageId] ?? 'planning'
-}
 
 export const todayIso = () => new Date().toISOString().slice(0, 10)

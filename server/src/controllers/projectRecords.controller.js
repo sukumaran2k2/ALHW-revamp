@@ -1,6 +1,6 @@
 const {
-  sequelize,
   Project,
+  DropRequest,
   ProjectCostRevision,
   ProjectDateRevision,
   ProjectSubstage,
@@ -8,52 +8,91 @@ const {
   ProjectExpenditure,
   ProjectOutcome,
   ProjectFile,
+  sequelize,
 } = require('../models')
+const { DROP_DECIDER_ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
+
 const {
+  pick,
   parseId,
   requireString,
-  optionalDate,
-  requireDate,
-  optionalNumber,
   requireNumber,
+  requireDate,
+  optionalDate,
+  optionalNumber,
   optionalText,
   checkOrder,
   notFuture,
 } = require('../utils/validate')
-const { findProject, findEditableProject, toResponse, fileIncludes, fileToResponse } = require('../services/project.service')
 const { checkMasterValues, activeSubstages } = require('../services/master.service')
+const {
+  userSummary,
+  pendingRequest,
+  findProject,
+  fileIncludes,
+  fileToResponse,
+  findEditableProject,
+  createWithNextCode,
+  toResponse,
+} = require('../services/project.service')
+
+const {
+  PROJECT_STATUS,
+  DROP_REQUEST_STATUS,
+} = require('../constants/projects')
+
+const { CURRENT_STAGE } = require('../services/currentStage.service')
+
 
 const byUser = { association: 'user', attributes: ['id', 'userName'] }
 
 // ── Everything the workbench shows besides the project itself ─
 
 async function loadSubstages(projectId) {
-  const rows = await ProjectSubstage.findAll({ where: { projectId }, include: [{ association: 'master', attributes: ['key'] }] })
-  // Keyed by sub-stage, as the date tables read them
+  const rows = await ProjectSubstage.findAll({
+    where: { projectId },
+    include: [{ association: 'master', attributes: ['id', 'name'] }],
+  })
+
   return Object.fromEntries(
-    rows.map((row) => {
-      const { master, ...values } = row.get({ plain: true })
-      return [master.key, values]
-    })
+    rows
+      .filter((row) => row.master?.id != null)
+      .map((row) => {
+        const { master, ...values } = row.get({ plain: true })
+        return [String(master.id), values]
+      })
   )
 }
+
 
 const loadCostRevisions = (projectId) =>
   ProjectCostRevision.findAll({ where: { projectId }, include: [byUser], order: [['id', 'ASC']] })
 
 // substage: the key of the sub-stage each revision belongs to
+
+// Return date revisions with their database substage IDs.
 async function loadDateRevisions(projectId) {
   const rows = await ProjectDateRevision.findAll({
     where: { projectId },
-    include: [byUser, { association: 'master', attributes: ['key'] }],
+    include: [
+      byUser,
+      { association: 'master', attributes: ['id', 'name'] },
+    ],
     order: [['id', 'ASC']],
   })
+
   return rows.map((row) => {
     const { master, ...values } = row.get({ plain: true })
-    return { ...values, substage: master.key }
+
+    return {
+      ...values,
+      substageId: master?.id ?? values.substageId,
+      substageName: master?.name ?? null,
+    }
   })
 }
+
 
 exports.getRecords = async (req, res) => {
   const project = await findProject(req.params.id)
@@ -103,20 +142,26 @@ exports.reviseCost = async (req, res) => {
 // master: the sub-stage's row of mmt_project_substage
 function cleanSubstage(master, input) {
   const label = master.name
+  const notApplicable = input.notApplicable === undefined ? undefined : Boolean(input.notApplicable)
+  if (notApplicable && !master.notApplicableLabel) throw badRequest(`${label} cannot be marked not applicable`)
+
+  // Not applicable: no dates are needed, so they are cleared
+  if (notApplicable) {
+    return { notApplicable: true, plannedStart: null, plannedEnd: null, actualStart: null, actualEnd: null }
+  }
+
   const row = {
     plannedStart: optionalDate(input.plannedStart, `${label}: planned start date`),
     plannedEnd: optionalDate(input.plannedEnd, `${label}: planned end date`),
     actualStart: notFuture(optionalDate(input.actualStart, `${label}: actual start date`), `${label}: actual start date`),
     actualEnd: notFuture(optionalDate(input.actualEnd, `${label}: actual end date`), `${label}: actual end date`),
-    notApplicable: input.notApplicable === undefined ? undefined : Boolean(input.notApplicable),
+    notApplicable,
   }
-  if (row.notApplicable && !master.notApplicableLabel) throw badRequest(`${label} cannot be marked not applicable`)
   checkOrder(row.plannedStart, row.plannedEnd, `${label}: the planned end date cannot be before the start date`)
   checkOrder(row.actualStart, row.actualEnd, `${label}: the actual end date cannot be before the start date`)
   if (row.actualEnd && !row.actualStart) throw badRequest(`${label}: enter the actual start date with the end date`)
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined))
 }
-
 // A planned date is entered once; after that it changes only with a revision,
 // so that every change is in the history
 function checkPlannedDates(label, existing, values) {
@@ -134,42 +179,87 @@ function checkPlannedDates(label, existing, values) {
 
 // Body: { substages: { prefeasibility: { plannedStart, ... }, dpr: {...} } }
 // A field that is left out keeps its value.
+
 exports.saveSubstages = async (req, res) => {
   const project = await findEditableProject(req.params.id)
   const input = req.body?.substages
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('substages must be an object')
 
-  const masters = new Map((await activeSubstages()).map((m) => [m.key, m]))
-  const cleaned = Object.entries(input).map(([key, value]) => {
-    const master = masters.get(key)
-    if (!master) throw badRequest(`Unknown sub-stage: ${key}`)
-    return [master, cleanSubstage(master, value ?? {})]
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw badRequest('substages must be an object')
+  }
+
+  // Get sub-stages dynamically from master table
+  const masters = await activeSubstages()
+
+  const masterById = new Map(
+    masters.map((master) => [String(master.id), master])
+  )
+
+  const cleaned = Object.entries(input).map(([id, value]) => {
+    const master = masterById.get(String(id))
+
+    if (!master) {
+      throw badRequest(`Invalid sub-stage ID: ${id}`)
+    }
+
+    return {
+      master,
+      values: cleanSubstage(master, value ?? {}),
+    }
   })
 
   await sequelize.transaction(async (transaction) => {
-    for (const [{ id: substageId, name }, values] of cleaned) {
-      const existing = await ProjectSubstage.findOne({ where: { projectId: project.id, substageId }, transaction })
+    for (const { master, values } of cleaned) {
+      const substageId = master.id
+
+      const existing = await ProjectSubstage.findOne({
+        where: {
+          projectId: project.id,
+          substageId,
+        },
+        transaction,
+      })
+
       if (existing) {
-        checkPlannedDates(name, existing, values)
-        await existing.update({ ...values, updatedBy: req.user.id }, { transaction })
+        if (!values.notApplicable) {
+          checkPlannedDates(master.name, existing, values)
+        }
+
+        await existing.update(
+          {
+            ...values,
+            updatedBy: req.user.id,
+          },
+          { transaction }
+        )
       } else {
         await ProjectSubstage.create(
-          { projectId: project.id, substageId, ...values, createdBy: req.user.id, updatedBy: req.user.id },
+          {
+            projectId: project.id,
+            substageId,
+            ...values,
+            createdBy: req.user.id,
+            updatedBy: req.user.id,
+          },
           { transaction }
         )
       }
     }
   })
 
-  res.json({ substages: await loadSubstages(project.id) })
+  res.json({
+    substages: await loadSubstages(project.id),
+  })
 }
+
 
 // Body: { plannedStart, plannedEnd, remarks }. Either date or both: one left
 // out stays as it is. The new dates replace the planned dates; the old ones
 // are kept in the history.
 exports.reviseSubstageDates = async (req, res) => {
   const project = await findEditableProject(req.params.id)
-  const master = (await activeSubstages()).find((m) => m.key === req.params.key)
+  const substageId = parseId(req.params.substageId, 'Sub-stage ID')
+  const master = (await activeSubstages()).find((m) => Number(m.id) === substageId)
   if (!master) throw notFound('Sub-stage not found')
   const revisedStart = optionalDate(req.body?.plannedStart, 'Revised Start Date')
   const revisedEnd = optionalDate(req.body?.plannedEnd, 'Revised End Date')

@@ -3,9 +3,11 @@ const { Project, DropRequest } = require('../models')
 const { DROP_DECIDER_ROLES } = require('../constants/roles')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const {
-  pick,
+   pick,
   parseId,
   requireString,
+  requireNumber,
+  requireDate,
   optionalDate,
   optionalNumber,
   optionalText,
@@ -16,7 +18,7 @@ const { userSummary, pendingRequest, findProject, findEditableProject, createWit
 // const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
 // const { updateCurrentStage } = require('../services/currentStage.service') 
 const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
-const { checkMasterValues } = require('../services/master.service')
+const { checkMasterValues, activeSubstages } = require('../services/master.service')
 const { updateCurrentStage, CURRENT_STAGE } = require('../services/currentStage.service')
 
 
@@ -156,7 +158,6 @@ exports.getProject = async (req, res) => {
   res.json(toResponse(await findProject(req.params.id)))
 }
 
-// Adds a project from its Project Details; it starts in the planning stage
 // Adds a project from its Project Details
 exports.createProject = async (req, res) => {
   const details = cleanChanges(pick(req.body, CREATE_FIELDS))
@@ -174,51 +175,82 @@ exports.createProject = async (req, res) => {
   checkExpectedDates(details)
   await checkMasterFields(details)
 
-  // const stage = await findStageByKey(STAGE_KEYS.PLANNING)
-  // if (!stage) throw conflict('The planning stage is not set up. Please contact the administrator.')
-
-    const project = await createWithNextCode({
+  const project = await createWithNextCode({
     ...details,
+
     currentStageId: CURRENT_STAGE.PLANNING,
     stageUpdatedDate: new Date(),
+
     createdBy: req.user.id,
     updatedBy: req.user.id,
   })
-  
-  // const project = await createWithNextCode({
-  //   ...details,
-  //   stage: stage.projectStage,
-  //   stageUpdatedDate: new Date(),
-  //   createdBy: req.user.id,
-  //   updatedBy: req.user.id,
-  // })
-  res.status(201).json(toResponse(await findProject(project.id)))
+
+  res.status(201).json(
+    toResponse(await findProject(project.id))
+  )
 }
 
 exports.updateProject = async (req, res) => {
   const project = await findEditableProject(req.params.id)
+  const submitMove = req.body?.submitMove === true
   const changes = cleanChanges(req.body)
-  // Only new values are checked: a project may keep one that has since been
-  // switched off in its master table
-  await checkMasterFields(Object.fromEntries(Object.entries(changes).filter(([key, value]) => value !== project[key])))
 
-  const merged = { ...project.get({ plain: true }), ...changes }
-  checkExpectedDates(merged)
-   
-  await project.update({ ...changes, updatedBy: req.user.id })
-  await updateCurrentStage(project.id, req.user.id)
-  res.json(toResponse(await findProject(project.id)))
-  await checkStageEntry(project, merged)
+  await checkMasterFields(
+    Object.fromEntries(
+      Object.entries(changes).filter(
+        ([key, value]) => value !== project[key]
+      )
+    )
+  )
 
-  const stageChanged = changes.stage !== undefined && changes.stage !== project.stage
-  await project.update({
+  const merged = {
+    ...project.get({ plain: true }),
     ...changes,
-    ...(stageChanged && { stageUpdatedDate: new Date() }),
-    updatedBy: req.user.id,
+  }
+
+  checkExpectedDates(merged)
+
+  await Project.sequelize.transaction(async (transaction) => {
+    // Lock the project to prevent simultaneous stage submissions.
+    const lockedProject = await Project.findByPk(project.id, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    })
+
+    if (!lockedProject) {
+      throw notFound('Project not found')
+    }
+
+    // Save the submitted form values first.
+    await lockedProject.update(
+      {
+        ...changes,
+        updatedBy: req.user.id,
+      },
+      { transaction }
+    )
+
+    // Only Submit & Move sends submitMove: true.
+    // A normal Save never changes the stage.
+    if (submitMove) {
+      const targetStageId = Number(lockedProject.currentStageId) + 1
+
+      if (targetStageId > CURRENT_STAGE.COMPLETION) {
+        throw conflict('This project has already completed all stages')
+      }
+
+      await updateCurrentStage(
+        lockedProject.id,
+        req.user.id,
+        transaction,
+        targetStageId
+      )
+    }
   })
-  await updateCurrentStage(project.id, req.user.id) 
+
   res.json(toResponse(await findProject(project.id)))
 }
+
 
 // ── Drop requests ─────────────────────────────────────────────
 
@@ -228,16 +260,35 @@ const requestIncludes = [
   { ...userSummary, as: 'decider' },
 ]
 
+
 exports.createDropRequest = async (req, res) => {
   const project = await findProject(req.params.id)
-  if (project.status === PROJECT_STATUS.DROPPED) throw conflict('This project has already been dropped')
-  const completed = await findStageByKey(STAGE_KEYS.COMPLETION)
-  if (project.currentStageId === CURRENT_STAGE.COMPLETION) throw conflict('A completed project cannot be dropped')
-  if (project.dropRequests?.length) throw conflict('A drop request for this project is already awaiting a decision')
+
+  if (project.status === PROJECT_STATUS.DROPPED) {
+    throw conflict('This project has already been dropped')
+  }
+
+  if (project.currentStageId === CURRENT_STAGE.COMPLETION) {
+    throw conflict('A completed project cannot be dropped')
+  }
+
+  if (project.dropRequests?.length) {
+    throw conflict('A drop request for this project is already awaiting a decision')
+  }
 
   const reason = requireString(req.body?.reason, 'Reason')
-  const request = await DropRequest.create({ projectId: project.id, requestedBy: req.user.id, reason })
-  res.status(201).json(await DropRequest.findByPk(request.id, { include: requestIncludes }))
+
+  const request = await DropRequest.create({
+    projectId: project.id,
+    requestedBy: req.user.id,
+    reason,
+  })
+
+  res.status(201).json(
+    await DropRequest.findByPk(request.id, {
+      include: requestIncludes,
+    })
+  )
 }
 
 // Those who decide requests see all of them; others only the ones they raised

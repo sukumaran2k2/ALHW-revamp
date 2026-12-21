@@ -1,0 +1,1 @@
+exports.STAGE_KEY_BY_ID = { 1: 'planning', 2: 'tendering', 3: 'implementation', 4: 'completion' }
