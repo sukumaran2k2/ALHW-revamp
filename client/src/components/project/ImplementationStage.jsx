@@ -190,22 +190,23 @@ function ProgressCard({ project, financialProgress, saveProject, disabled }) {
           {pct('physicalProgress')}
         </WbField>
 
-        <WbField label="Financial Progress (%)">
-          {(id) => (
-            <input
-              id={id}
-              type="text"
-              value={`${financialProgress}%`}
-              readOnly
-              className={`${wbInput} bg-ivory`}
-            />
-          )}
-        </WbField>
-
         {!disabled && (
-          <WbButton variant="success" onClick={save} disabled={busy}>
-            <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
-          </WbButton>
+          // <WbButton variant="success" onClick={save} disabled={busy}>
+          //   <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
+          // </WbButton>
+        <div className="flex items-center gap-2">
+          <div className="w-4/12">
+            <WbButton
+              variant="success"
+              size="sm"
+              onClick={save}
+              disabled={busy}
+            >
+              <Save size={13} />
+              {busy ? 'Saving…' : 'Save Progress'}
+            </WbButton>
+          </div>
+        </div>
         )}
       </div>
       <Alert type={status.type ?? 'info'}>{status.text}</Alert>
@@ -276,7 +277,7 @@ function MilestonesTab(props) {
 }
 
 function ExpenditureTab(props) {
-  const { project, disabled } = props
+  const { project, disabled, financialProgress } = props
   const list = useServerList(props, 'expenditures')
   const [editing, setEditing] = useState(null)
   const total = list.items.reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
@@ -322,7 +323,10 @@ function ExpenditureTab(props) {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {tile(project.awardedCost ? 'Awarded Cost (₹ Cr)' : 'Project Cost (₹ Cr)', formatCrore(awarded))}
         {tile('Expenditure till date (₹ Cr)', formatCrore(total))}
-        {tile('Spent of the cost', awarded ? `${((total / awarded) * 100).toFixed(1)}%` : '-')}
+        {tile('Spent of the cost',
+          //  awarded ? `${((total / awarded) * 100).toFixed(1)}%` : '-')}
+           `${financialProgress}%`
+        )}
       </div>
       <Alert type="error">{list.error}</Alert>
       <WbTable
@@ -575,7 +579,13 @@ export default function ImplementationStage(props) {
 
       {tab === 'milestones' && <MilestonesTab {...props} />}
 
-      {tab === 'expenditure' && <ExpenditureTab {...props} />}
+      {/* {tab === 'expenditure' && <ExpenditureTab {...props} />} */}
+      {tab === 'expenditure' && (
+  <ExpenditureTab
+    {...props}
+    financialProgress={financialProgress}
+  />
+)}
 
       {tab === 'outcomes' && <OutcomesTab {...props} />}
 
