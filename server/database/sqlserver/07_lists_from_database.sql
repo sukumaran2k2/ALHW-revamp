@@ -119,64 +119,59 @@ END
 
 -- ── 2. Stages ────────────────────────────────────────────────
 
-IF COL_LENGTH(N'dbo.mmt_project_stage', N'stage_key') IS NULL ALTER TABLE dbo.mmt_project_stage ADD stage_key NVARCHAR(30) NULL;
-IF COL_LENGTH(N'dbo.mmt_project_stage', N'project_stage') IS NULL ALTER TABLE dbo.mmt_project_stage ADD project_stage NVARCHAR(40) NULL;
-IF COL_LENGTH(N'dbo.mmt_project_stage', N'step_label') IS NULL ALTER TABLE dbo.mmt_project_stage ADD step_label NVARCHAR(100) NULL;
-IF COL_LENGTH(N'dbo.mmt_project_stage', N'step_hint') IS NULL ALTER TABLE dbo.mmt_project_stage ADD step_hint NVARCHAR(150) NULL;
+-- IF COL_LENGTH(N'dbo.mmt_project_stage', N'stage_key') IS NULL ALTER TABLE dbo.mmt_project_stage ADD stage_key NVARCHAR(30) NULL;
+-- IF COL_LENGTH(N'dbo.mmt_project_stage', N'project_stage') IS NULL ALTER TABLE dbo.mmt_project_stage ADD project_stage NVARCHAR(40) NULL;
+-- IF COL_LENGTH(N'dbo.mmt_project_stage', N'step_label') IS NULL ALTER TABLE dbo.mmt_project_stage ADD step_label NVARCHAR(100) NULL;
+-- IF COL_LENGTH(N'dbo.mmt_project_stage', N'step_hint') IS NULL ALTER TABLE dbo.mmt_project_stage ADD step_hint NVARCHAR(150) NULL;
 
-EXEC sp_executesql N'
-UPDATE s SET stage_key = v.stage_key, project_stage = v.project_stage, step_label = v.step_label, step_hint = v.step_hint
-FROM dbo.mmt_project_stage s
-JOIN (VALUES
-    (0, N''details'',        NULL,                      N''Project Details'',      N''Details & location''),
-    (1, N''planning'',       N''Under Detailed Study'', N''Project Planning (Prefeasibility)'', N''Prefeasibility & DPR preparation''),
-    (2, N''tendering'',      N''Under Tendering'',      N''Under Tendering'',      N''Tender & award of contract''),
-    (3, N''implementation'', N''Under Implementation'', N''Under Implementation'', N''Progress, expenditure, outcomes''),
-    (4, N''completion'',     N''Project Completed'',    N''Project Completion'',   N''Completion date & certificate'')
-) v (stage_id, stage_key, project_stage, step_label, step_hint) ON v.stage_id = s.stage_id
-WHERE s.stage_key IS NULL;';
+-- EXEC sp_executesql N'
+-- UPDATE s SET stage_key = v.stage_key, project_stage = v.project_stage, step_label = v.step_label, step_hint = v.step_hint
+-- FROM dbo.mmt_project_stage s
+-- JOIN (VALUES
+--     (0, N''details'',        NULL,                      N''Project Details'',      N''Details & location''),
+--     (1, N''planning'',       N''Under Detailed Study'', N''Project Planning (Prefeasibility)'', N''Prefeasibility & DPR preparation''),
+--     (2, N''tendering'',      N''Under Tendering'',      N''Under Tendering'',      N''Tender & award of contract''),
+--     (3, N''implementation'', N''Under Implementation'', N''Under Implementation'', N''Progress, expenditure, outcomes''),
+--     (4, N''completion'',     N''Project Completed'',    N''Project Completion'',   N''Completion date & certificate'')
+-- ) v (stage_id, stage_key, project_stage, step_label, step_hint) ON v.stage_id = s.stage_id
+-- WHERE s.stage_key IS NULL;';
 
--- Databases filled before this stage was relabelled
-EXEC sp_executesql N'
-UPDATE dbo.mmt_project_stage SET step_label = N''Project Planning (Prefeasibility)''
-WHERE stage_key = N''planning'' AND step_label = N''Prefeasibility / DPR'';
-UPDATE dbo.mmt_project_stage SET step_hint = N''Prefeasibility & DPR preparation''
-WHERE stage_key = N''planning'' AND step_hint = N''Survey & DPR preparation'';
-UPDATE dbo.mmt_project_stage SET step_label = N''Under Tendering''
-WHERE stage_key = N''tendering'' AND step_label = N''Tendering / Award'';';
+-- -- Databases filled before this stage was relabelled
+-- EXEC sp_executesql N'
+-- UPDATE dbo.mmt_project_stage SET step_label = N''Project Planning (Prefeasibility)''
+-- WHERE stage_key = N''planning'' AND step_label = N''Prefeasibility / DPR'';
+-- UPDATE dbo.mmt_project_stage SET step_hint = N''Prefeasibility & DPR preparation''
+-- WHERE stage_key = N''planning'' AND step_hint = N''Survey & DPR preparation'';
+-- UPDATE dbo.mmt_project_stage SET step_label = N''Under Tendering''
+-- WHERE stage_key = N''tendering'' AND step_label = N''Tendering / Award'';';
 
 -- ── 3. Sub-stages ────────────────────────────────────────────
+-- ── 3. Sub-stages ────────────────────────────────────────────
 
-IF OBJECT_ID(N'dbo.mmt_project_substage', N'U') IS NULL
+IF OBJECT_ID(N'dbo.mmt_project_sub_stage', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.mmt_project_substage (
-        substage_id          INT IDENTITY(1,1) NOT NULL,
-        substage_name        NVARCHAR(200)     NOT NULL,
-        substage_key         NVARCHAR(30)      NOT NULL,
-        stage_id             INT               NOT NULL,   -- the stage whose screen shows it
-        not_applicable_label NVARCHAR(100)     NULL,
-        sort_order           INT               NOT NULL CONSTRAINT DF_mmt_project_substage_sort_order DEFAULT (0),
-        status               BIT               NOT NULL CONSTRAINT DF_mmt_project_substage_status DEFAULT (1),
-        created_by           INT               NULL,
-        updated_by           INT               NULL,
-        created_at           DATETIMEOFFSET    NOT NULL,
-        updated_at           DATETIMEOFFSET    NOT NULL,
-        CONSTRAINT PK_mmt_project_substage PRIMARY KEY (substage_id),
-        CONSTRAINT UQ_mmt_project_substage_name UNIQUE (substage_name),
-        CONSTRAINT UQ_mmt_project_substage_key UNIQUE (substage_key),
-        CONSTRAINT FK_mmt_project_substage_stage FOREIGN KEY (stage_id) REFERENCES dbo.mmt_project_stage (stage_id)
+    CREATE TABLE dbo.mmt_project_sub_stage (
+        sub_stage_id   INT IDENTITY(1,1) NOT NULL,
+        stage_id       INT               NOT NULL,
+        sub_stage_name NVARCHAR(200)     NOT NULL,
+        status         BIT               NOT NULL DEFAULT (1),
+        created_by     INT               NULL,
+        updated_by     INT               NULL,
+        created_date   DATETIMEOFFSET    NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
+        updated_date   DATETIMEOFFSET    NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
+        CONSTRAINT PK_mmt_project_sub_stage PRIMARY KEY (sub_stage_id),
+        CONSTRAINT FK_mmt_project_sub_stage_stage FOREIGN KEY (stage_id) REFERENCES dbo.mmt_project_stage (stage_id)
     );
-    PRINT 'Created table mmt_project_substage';
 END
-IF NOT EXISTS (SELECT 1 FROM dbo.mmt_project_substage)
+IF NOT EXISTS (SELECT 1 FROM dbo.mmt_project_sub_stage)
 BEGIN
-    INSERT INTO dbo.mmt_project_substage (substage_key, substage_name, stage_id, sort_order, not_applicable_label, status, created_at, updated_at)
-    VALUES
-        (N'prefeasibility', N'Pre-feasibility Survey', 1, 1, NULL,                   1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()),
-        (N'dpr',            N'DPR Preparation',        1, 2, N'DPR Not Applicable',  1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()),
-        (N'tendering',      N'Under Tendering',        2, 1, NULL,                   1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()),
-        (N'award',          N'Award of Contract',      2, 2, NULL,                   1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET());
-    PRINT 'Filled mmt_project_substage';
+    SET IDENTITY_INSERT dbo.mmt_project_sub_stage ON;
+    INSERT INTO dbo.mmt_project_sub_stage (sub_stage_id, stage_id, sub_stage_name)
+    VALUES (1, 1, N'Pre-feasibility Survey'),
+           (2, 1, N'DPR Preparation'),
+           (3, 2, N'Work Awarded / LOA Issued'),
+           (4, 2, N'Award of Contract');
+    SET IDENTITY_INSERT dbo.mmt_project_sub_stage OFF;
 END
 
 -- ── 4. Sub-stage text to id ──────────────────────
@@ -187,11 +182,11 @@ BEGIN
         ALTER TABLE dbo.tbl_project_substage ADD substage_id INT NULL;
 
     EXEC sp_executesql N'
-        UPDATE p SET substage_id = m.substage_id
-        FROM dbo.tbl_project_substage p
-        JOIN dbo.mmt_project_substage m ON m.substage_key = p.substage;
+        UPDATE dbo.tbl_project_substage SET substage_id = CASE substage
+            WHEN N''prefeasibility'' THEN 1 WHEN N''dpr'' THEN 2
+            WHEN N''tendering'' THEN 3 WHEN N''award'' THEN 4 END;
         IF EXISTS (SELECT 1 FROM dbo.tbl_project_substage WHERE substage_id IS NULL)
-            THROW 50001, ''tbl_project_substage has sub-stages that are not in mmt_project_substage. Nothing was changed.'', 1;';
+            THROW 50001, ''Unknown sub-stage in tbl_project_substage.'', 1;';
 
     ALTER TABLE dbo.tbl_project_substage ALTER COLUMN substage_id INT NOT NULL;
     IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.tbl_project_substage') AND name = N'tbl_project_substage_project_substage')
@@ -199,31 +194,27 @@ BEGIN
     ALTER TABLE dbo.tbl_project_substage DROP COLUMN substage;
     EXEC sp_executesql N'
         ALTER TABLE dbo.tbl_project_substage ADD CONSTRAINT FK_tbl_project_substage_substage
-            FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_substage (substage_id);
+            FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_sub_stage (sub_stage_id);
         CREATE UNIQUE INDEX tbl_project_substage_project_substage_id ON dbo.tbl_project_substage (project_id, substage_id);';
-    PRINT 'tbl_project_substage: replaced substage with substage_id';
 END
 
--- Files: only those of category substage have one
 IF COL_LENGTH(N'dbo.tbl_project_file', N'substage') IS NOT NULL
 BEGIN
     IF COL_LENGTH(N'dbo.tbl_project_file', N'substage_id') IS NULL
         ALTER TABLE dbo.tbl_project_file ADD substage_id INT NULL;
 
     EXEC sp_executesql N'
-        UPDATE f SET substage_id = m.substage_id
-        FROM dbo.tbl_project_file f
-        JOIN dbo.mmt_project_substage m ON m.substage_key = f.substage;
+        UPDATE dbo.tbl_project_file SET substage_id = CASE substage
+            WHEN N''prefeasibility'' THEN 1 WHEN N''dpr'' THEN 2
+            WHEN N''tendering'' THEN 3 WHEN N''award'' THEN 4 END;
         IF EXISTS (SELECT 1 FROM dbo.tbl_project_file WHERE substage IS NOT NULL AND substage_id IS NULL)
-            THROW 50002, ''tbl_project_file has sub-stages that are not in mmt_project_substage. Nothing was changed.'', 1;';
+            THROW 50002, ''Unknown sub-stage in tbl_project_file.'', 1;';
 
     ALTER TABLE dbo.tbl_project_file DROP COLUMN substage;
     EXEC sp_executesql N'
         ALTER TABLE dbo.tbl_project_file ADD CONSTRAINT FK_tbl_project_file_substage
-            FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_substage (substage_id);';
-    PRINT 'tbl_project_file: replaced substage with substage_id';
+            FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_sub_stage (sub_stage_id);';
 END
-
 -- ── 5. Roles ─────────────────────────────────────────────────
 
 IF COL_LENGTH(N'dbo.mmt_user_role', N'sort_order') IS NULL

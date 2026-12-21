@@ -182,7 +182,7 @@ async function addMissingColumns(qi, model) {
 }
 
 // These tables used to hold the sub-stage's key as text (substage); they now
-// hold the id of its mmt_project_substage row: [table, every row has one].
+// hold the id of its mmt_project_sub_stage row: [table, every row has one].
 const SUBSTAGE_TABLES = [
   ['tbl_project_substage', true],
   ['tbl_project_file', false],
@@ -206,7 +206,7 @@ async function migrateSubstageIds(sequelize, qi, { MmtProjectStage, MmtProjectSu
       if (!existing.substage_id) await qi.addColumn(table, 'substage_id', { type, allowNull: true }, { transaction })
       await sequelize.query(
         `UPDATE ${table} SET substage_id =
-           (SELECT m.substage_id FROM mmt_project_substage m WHERE m.substage_key = ${table}.substage)`,
+           (SELECT m.substage_id FROM mmt_project_sub_stage m WHERE m.substage_key = ${table}.substage)`,
         { transaction }
       )
       const [unknown] = await sequelize.query(
@@ -214,7 +214,7 @@ async function migrateSubstageIds(sequelize, qi, { MmtProjectStage, MmtProjectSu
         { transaction }
       )
       if (unknown.length) {
-        throw new Error(`${table} has sub-stages that are not in mmt_project_substage: ${unknown.map((r) => r.substage).join(', ')}`)
+        throw new Error(`${table} has sub-stages that are not in mmt_project_sub_stage: ${unknown.map((r) => r.substage).join(', ')}`)
       }
       if (required) await qi.changeColumn(table, 'substage_id', { type, allowNull: false }, { transaction })
       await dropColumnDependencies(sequelize, table, 'substage', transaction)
@@ -223,7 +223,7 @@ async function migrateSubstageIds(sequelize, qi, { MmtProjectStage, MmtProjectSu
         type: 'foreign key',
         name: `FK_${table}_substage`,
         fields: ['substage_id'],
-        references: { table: 'mmt_project_substage', field: 'substage_id' },
+        references: { table: 'mmt_project_sub_stage', field: 'substage_id' },
         transaction,
       })
     })

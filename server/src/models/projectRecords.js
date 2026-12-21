@@ -49,7 +49,7 @@ const ProjectDateRevision = sequelize.define(
   {
     id: id(),
     projectId: projectId(),
-    // Row of mmt_project_substage
+    // Row of mmt_project_sub_stage
     substageId: { type: DataTypes.INTEGER, allowNull: false },
     previousStart: date(),
     previousEnd: date(),
@@ -67,7 +67,7 @@ const ProjectSubstage = sequelize.define(
   {
     id: id(),
     projectId: projectId(),
-    // Row of mmt_project_substage
+    // Row of mmt_project_sub_stage
     substageId: { type: DataTypes.INTEGER, allowNull: false },
     plannedStart: date(),
     plannedEnd: date(),
@@ -138,7 +138,7 @@ const ProjectFile = sequelize.define(
     projectId: projectId(),
     // document | image | substage | completion_certificate
     category: { type: DataTypes.STRING(30), allowNull: false },
-    // The sub-stage a substage file belongs to: row of mmt_project_substage
+    // The sub-stage a substage file belongs to: row of mmt_project_sub_stage
     substageId: { type: DataTypes.INTEGER, allowNull: true },
     // Document Name, for documents
     title: { type: DataTypes.STRING(200), allowNull: true },

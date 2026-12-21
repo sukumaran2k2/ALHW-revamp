@@ -139,7 +139,7 @@ exports.reviseCost = async (req, res) => {
 
 // ── Sub-stage dates (Prefeasibility / DPR, Tendering / Award) ─
 
-// master: the sub-stage's row of mmt_project_substage
+// master: the sub-stage's row of mmt_project_sub_stage
 function cleanSubstage(master, input) {
   const label = master.name
   const notApplicable = input.notApplicable === undefined ? undefined : Boolean(input.notApplicable)

@@ -92,7 +92,7 @@ const USER_ROLES = [
 //   if (renamed) console.log(`[db] mmt_project_stage: relabelled the tendering stage "${tendering.stepLabel}"`)
 //   if (!(await MmtProjectSubstage.count())) {
 //     await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
-//     console.log('[db] filled mmt_project_substage')
+//     console.log('[db] filled mmt_project_sub_stage')
 //   }
 // }
 
@@ -105,7 +105,7 @@ async function seedStages() {
 
   if (!(await MmtProjectSubstage.count())) {
     await MmtProjectSubstage.bulkCreate(PROJECT_SUBSTAGES)
-    console.log('[db] filled mmt_project_substage')
+    console.log('[db] filled mmt_project_sub_stage')
   }
 }
 

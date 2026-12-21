@@ -31,7 +31,7 @@ BEGIN
         created_at     DATETIMEOFFSET    NOT NULL,
         CONSTRAINT PK_tbl_project_date_revision PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_date_revision_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_date_revision_substage FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_substage (substage_id),
+               CONSTRAINT FK_tbl_project_date_revision_substage FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_sub_stage (sub_stage_id),
         CONSTRAINT FK_tbl_project_date_revision_revised_by FOREIGN KEY (revised_by) REFERENCES dbo.tbl_user (user_id)
     );
     CREATE INDEX tbl_project_date_revision_project_id ON dbo.tbl_project_date_revision (project_id);
