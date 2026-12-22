@@ -15,18 +15,23 @@ const SECTIONS = [
   { key: 'files', label: 'Documents & Images', icon: FileText },
 ]
 
-// Required fields of the old portal's form, by section
+// Required fields of the old portal's form, by section. List each field once, under
+// the section that shows it: its error opens that section.
 const REQUIRED = {
-  general: { name: 'Project Name', cost: 'Project Cost',expectedStartDate: 'Expected Start Date',
-    expectedEndDate: 'Expected End Date',referenceNumber: 'Project Reference Number', brief: 'Project Brief'},
+  general: {
+    name: 'Project Name',
+    referenceNumber: 'Project Reference Number',
+    cost: 'Project Cost',
+    expectedStartDate: 'Expected Start Date',
+    expectedEndDate: 'Expected End Date',
+    brief: 'Project Brief',
+  },
   funding: { fundingCategory: 'Funding Agency Category', plan: 'Plan', division: 'Division', department: 'Department' },
   location: {
     islandGroup: 'Island Group',
     island: 'Island',
     latitude: 'Latitude',
     longitude: 'Longitude',
-    expectedStartDate: 'Expected Start Date',
-    expectedEndDate: 'Expected End Date',
   },
 }
 

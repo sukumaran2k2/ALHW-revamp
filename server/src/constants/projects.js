@@ -1,7 +1,7 @@
 
 const PROJECT_STATUS = Object.freeze({
-  ACTIVE: 'Active',
-  DROPPED: 'Dropped',
+  ACTIVE: 1,
+  DROPPED: 0,
 })
 
 const PROJECT_CODE_PREFIX = 'CP'

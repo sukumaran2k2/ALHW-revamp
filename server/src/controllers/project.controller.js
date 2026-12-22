@@ -180,7 +180,7 @@ exports.createProject = async (req, res) => {
 
     currentStageId: CURRENT_STAGE.PLANNING,
     stageUpdatedDate: new Date(),
-    active: 1,
+    status: PROJECT_STATUS.ACTIVE,
 
     createdBy: req.user.id,
     updatedBy: req.user.id,
@@ -334,7 +334,7 @@ exports.decideDropRequest = async (req, res) => {
     // Only the approval drops the project; a rejected one stays active
     if (decision === 'approve') {
       await Project.update(
-        { status: PROJECT_STATUS.DROPPED, active: 0, updatedBy: req.user.id },
+        { status: PROJECT_STATUS.DROPPED, updatedBy: req.user.id },
         { where: { id: request.projectId }, transaction }
       )
     }

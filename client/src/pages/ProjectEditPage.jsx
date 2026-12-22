@@ -20,7 +20,7 @@ import { currentStageKey, STAGE_KEY_BY_ID } from '../lib/projectWorkflow'
 import { useMasters } from '../stores/useMasterStore'
 import { saveBlob } from '../lib/download'
 import { projectStatus } from '../lib/projectStatus'
-import { withDropState } from '../lib/projectActive'
+import { isDropped } from '../lib/projectActive'
 
 function Workbench({ project, initialRecords, onSaved }) {
   const { stages } = useMasters()
@@ -33,7 +33,7 @@ function Workbench({ project, initialRecords, onSaved }) {
     (changes) => setRecords((r) => ({ ...r, ...(typeof changes === 'function' ? changes(r) : changes) })),
     []
   )
-  const dropped = project.status === 'Dropped'
+  const dropped = isDropped(project)
   const completed = !dropped && currentKey === 'completion'
   // Dropped and completed projects are read-only
   const disabled = dropped || completed
@@ -152,7 +152,7 @@ export default function ProjectEditPage() {
     Promise.all([getProject(id), getProjectRecords(id)])
       .then(([project, records]) => {
         if (cancelled) return
-        setLoaded({ id, project: withDropState(project), records, error: '' })
+        setLoaded({ id, project, records, error: '' })
         upsertProject(project)
       })
       .catch((err) => !cancelled && setLoaded({ id, project: null, records: null, error: err.message }))
@@ -162,7 +162,7 @@ export default function ProjectEditPage() {
   }, [id, upsertProject])
 
   const handleSaved = (saved) => {
-    setLoaded((prev) => ({ ...prev, project: withDropState(saved) }))
+    setLoaded((prev) => ({ ...prev, project: saved }))
     upsertProject(saved)
   }
 

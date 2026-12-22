@@ -24,10 +24,8 @@ async function findProject(id, options = {}) {
   return project
 }
 
-// active: 1 = active project, 0 = dropped project
-const isDropped = (project) =>
-  project.status === PROJECT_STATUS.DROPPED ||
-  (project.active !== undefined && project.active !== null && Number(project.active) === 0)
+// status: 1 = active project, 0 = dropped project
+const isDropped = (project) => project.status === PROJECT_STATUS.DROPPED
 
 // Refuses changes to a dropped or completed project: both are read-only
 function assertEditable(project) {

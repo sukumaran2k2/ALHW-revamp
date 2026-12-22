@@ -79,7 +79,7 @@ function ScheduleCell({ row }) {
 function DropButton({ row, user, onDrop }) {
   const pending = row.pendingDropRequest
   const allowed = pending ? canDecideDropRequest(user) : canRaiseDropRequest(user) && row.tabKey !== 'completion'
-  if (row.status === 'Dropped' || !allowed) return null
+  if (isDropped(row) || !allowed) return null
   const label = `${pending ? 'Review drop request of' : 'Drop'} ${row.projectCode}`
   return (
     <button
@@ -96,7 +96,7 @@ function DropButton({ row, user, onDrop }) {
 
 function ActionCell({ row, user, onDrop }) {
   // Dropped and completed projects are read-only
-  const readOnly = row.status === 'Dropped' || row.tabKey === 'completion'
+  const readOnly = isDropped(row) || row.tabKey === 'completion'
   const label = `${readOnly ? 'View' : 'Edit'} ${row.projectCode}`
   return (
     <div className="flex items-center justify-center gap-1">
@@ -399,14 +399,10 @@ export default function ProjectList() {
     }
   }, [dropVersion])
 
-  // Active projects (active 1) are listed under their current stage, also while a
-  // drop request is pending. Dropped projects (active 0) are listed under Dropped.
+  // Active projects (status 1) are listed under their current stage, also while a
+  // drop request is pending. Dropped projects (status 0) are listed under Dropped.
   const allRows = useMemo(
-    () =>
-      projects.map((p) => {
-        const row = toListRow(p, stages, dropDecisions)
-        return isDropped(p) ? { ...row, status: 'Dropped', tabKey: 'dropped' } : row
-      }),
+    () => projects.map((p) => toListRow(p, stages, dropDecisions)),
     [projects, stages, dropDecisions]
   )
 
