@@ -101,16 +101,16 @@ const Project = sequelize.define(
       validate: { isIn: [Object.values(PROJECT_STATUS)] },
     },
     // When the project last moved to another stage
-    stageUpdatedDate: { type: DataTypes.DATE, allowNull: true, field: 'stage_updated_date' },
+    stageUpdatedDate: { type: DataTypes.DATE, allowNull: false, field: 'stage_updated_date' },
     
     // Last stage whose sub-stages are completed: 1 = Prefeasibility / DPR, 2 = Tendering / Award
     // currentStageId: { type: DataTypes.INTEGER, allowNull: true, field: 'current_stage_id' },
     currentStageId: { type: DataTypes.INTEGER, allowNull: true, defaultValue: 1, field: 'current_stage_id' },
 
-    createdBy: { type: DataTypes.INTEGER, allowNull: true, field: 'created_by' },
+    createdBy: { type: DataTypes.INTEGER, allowNull: false, field: 'created_by' },
     updatedBy: {
       type: DataTypes.INTEGER,
-      allowNull: true,
+      allowNull: false,
       field: 'updated_by',
     },
   },

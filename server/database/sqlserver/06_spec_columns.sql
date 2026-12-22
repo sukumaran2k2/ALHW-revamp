@@ -57,7 +57,7 @@ IF COL_LENGTH(N'dbo.tbl_user', N'password_last_reset_by') IS NULL
     ALTER TABLE dbo.tbl_user ADD password_last_reset_by INT NULL;
 
 -- Projects
-IF COL_LENGTH(N'dbo.tbl_project', N'stage_updated_date') IS NULL ALTER TABLE dbo.tbl_project ADD stage_updated_date DATETIMEOFFSET NULL;
+IF COL_LENGTH(N'dbo.tbl_project', N'stage_updated_date') IS NULL ALTER TABLE dbo.tbl_project ADD stage_updated_date DATETIME NULL;
 IF COL_LENGTH(N'dbo.tbl_project', N'created_by') IS NULL ALTER TABLE dbo.tbl_project ADD created_by INT NULL;
 
 -- Project files
@@ -68,7 +68,7 @@ IF COL_LENGTH(N'dbo.tbl_project_file', N'status') IS NULL
 IF COL_LENGTH(N'dbo.tbl_project_substage', N'created_by') IS NULL ALTER TABLE dbo.tbl_project_substage ADD created_by INT NULL;
 IF COL_LENGTH(N'dbo.tbl_project_expenditure', N'created_by') IS NULL ALTER TABLE dbo.tbl_project_expenditure ADD created_by INT NULL;
 IF COL_LENGTH(N'dbo.tbl_project_file', N'updated_by') IS NULL ALTER TABLE dbo.tbl_project_file ADD updated_by INT NULL;
-IF COL_LENGTH(N'dbo.tbl_project_file', N'updated_at') IS NULL ALTER TABLE dbo.tbl_project_file ADD updated_at DATETIMEOFFSET NULL;
+IF COL_LENGTH(N'dbo.tbl_project_file', N'updated_at') IS NULL ALTER TABLE dbo.tbl_project_file ADD updated_at DATETIME NULL;
 
 -- Project stages
 IF OBJECT_ID(N'dbo.mmt_project_stage', N'U') IS NULL
@@ -79,8 +79,8 @@ BEGIN
         status       BIT               NOT NULL CONSTRAINT DF_mmt_project_stage_status DEFAULT (1),
         created_by   INT               NULL,
         updated_by   INT               NULL,
-        created_date DATETIMEOFFSET    NOT NULL,
-        updated_date DATETIMEOFFSET    NOT NULL,
+        created_date DATETIME    NOT NULL,
+        updated_date DATETIME    NOT NULL,
         CONSTRAINT PK_mmt_project_stage PRIMARY KEY (stage_id)
     );
     PRINT 'Created table mmt_project_stage';
@@ -96,8 +96,8 @@ BEGIN
         status       BIT               NOT NULL CONSTRAINT DF_mmt_user_role_status DEFAULT (1),
         created_by   INT               NULL,
         updated_by   INT               NULL,
-        created_date DATETIMEOFFSET    NOT NULL,
-        updated_date DATETIMEOFFSET    NOT NULL,
+        created_date DATETIME    NOT NULL,
+        updated_date DATETIME    NOT NULL,
         CONSTRAINT PK_mmt_user_role PRIMARY KEY (role_id)
     );
     PRINT 'Created table mmt_user_role';
@@ -113,8 +113,8 @@ IF NOT EXISTS (SELECT 1 FROM dbo.mmt_project_stage)
 BEGIN
     SET IDENTITY_INSERT dbo.mmt_project_stage ON;
     INSERT INTO dbo.mmt_project_stage (stage_id, stage_name, status, created_date, updated_date)
-    SELECT v.id, v.name, 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
-    FROM (VALUES (0, N'Not Started'), (1, N'Project Planning'), (2, N'Under Tendering'),
+    SELECT v.id, v.name, 1, GETDATE(), GETDATE()
+    FROM (VALUES (1, N'Project Planning'), (2, N'Under Tendering'),
                  (3, N'Under Implementation'), (4, N'Completed')) v(id, name);
     SET IDENTITY_INSERT dbo.mmt_project_stage OFF;
     PRINT 'Filled mmt_project_stage';
@@ -123,7 +123,7 @@ END
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_user_role)
 BEGIN
     INSERT INTO dbo.mmt_user_role (role_name, role_code, status, created_date, updated_date)
-    SELECT v.name, v.code, 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
+    SELECT v.name, v.code, 1, GETDATE(), GETDATE()
     FROM (VALUES (N'Super Admin', N'SA'), (N'Admin', N'ADMIN'), (N'Nodal Officer', N'NO')) v(name, code);
     PRINT 'Filled mmt_user_role';
 END

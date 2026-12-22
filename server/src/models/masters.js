@@ -60,10 +60,11 @@ const MmtTitle = defineMaster('MmtTitle', 'mmt_title', 'title')
 const MmtProjectSubstage = sequelize.define(
   'MmtProjectSubstage',
   {
+    // Not an identity column: the ids are fixed (1-4) and saved on project rows
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,
-      autoIncrement: true,
+      autoIncrement: false,
       field: 'sub_stage_id',
     },
     stageId: {
@@ -72,7 +73,7 @@ const MmtProjectSubstage = sequelize.define(
       field: 'stage_id',
     },
     name: {
-      type: DataTypes.STRING(200),
+      type: DataTypes.STRING(150),
       allowNull: false,
       field: 'sub_stage_name',
     },

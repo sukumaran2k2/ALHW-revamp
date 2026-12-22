@@ -15,7 +15,7 @@
        tbl_project_substage           Prefeasibility / DPR and Tendering / Award dates
                                       (planned and actual)
        tbl_project_activity          Milestone & Delay
-       tbl_project_expenditure        Expenditure Details (one row per year and quarter)
+       tbl_project_expenditure        Expenditure Details (one row per month)
        tbl_project_outcome            Actual Outcomes
        tbl_project_file               uploaded documents, images and certificates
 
@@ -85,7 +85,7 @@ BEGIN
         revised_cost  DECIMAL(12,2)     NOT NULL,
         remarks       NVARCHAR(300)     NOT NULL,
         revised_by    INT               NULL,
-        created_at    DATETIMEOFFSET    NOT NULL,
+        created_at    DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project_cost_revision PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_cost_revision_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
         CONSTRAINT FK_tbl_project_cost_revision_revised_by FOREIGN KEY (revised_by) REFERENCES dbo.tbl_user (user_id)
@@ -133,8 +133,8 @@ BEGIN
         actual_end     DATE              NULL,
         not_applicable BIT               NOT NULL CONSTRAINT DF_tbl_project_substage_not_applicable DEFAULT (0),   -- "DPR Not Applicable"
         updated_by     INT               NULL,
-        created_at     DATETIMEOFFSET    NOT NULL,
-        updated_at     DATETIMEOFFSET    NOT NULL,
+        created_at     DATETIME    NOT NULL,
+        updated_at     DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project_substage PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_substage_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
         CONSTRAINT FK_tbl_project_substage_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
@@ -156,8 +156,8 @@ BEGIN
         revised_end_date   DATE              NULL,
         progress           INT               NULL,
         updated_by         INT               NULL,
-        created_at         DATETIMEOFFSET    NOT NULL,
-        updated_at         DATETIMEOFFSET    NOT NULL,
+        created_at         DATETIME    NOT NULL,
+        updated_at         DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project_activity PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_activity_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
         CONSTRAINT FK_tbl_project_activity_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
@@ -166,7 +166,8 @@ BEGIN
     PRINT 'Created table tbl_project_activity';
 END
 
--- Expenditure Details: financial_year like 2026-27, quarter Q1..Q4
+-- Expenditure Details: one row per month. financial_year like 2026-27,
+-- month 1..12, year the calendar year of that month, quarter Q1..Q4
 IF OBJECT_ID(N'dbo.tbl_project_expenditure', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.tbl_project_expenditure (
@@ -174,17 +175,32 @@ BEGIN
         project_id     INT               NOT NULL,
         amount         DECIMAL(12,2)     NOT NULL,
         financial_year NVARCHAR(9)       NOT NULL,
-        quarter        NVARCHAR(2)       NOT NULL,
         updated_by     INT               NULL,
-        created_at     DATETIMEOFFSET    NOT NULL,
-        updated_at     DATETIMEOFFSET    NOT NULL,
+        created_at     DATETIME    NOT NULL,
+        updated_at     DATETIME    NOT NULL,
+        month          TINYINT           NULL,
+        year           INT               NULL,
+        quarter        NVARCHAR(2)       NOT NULL,
         CONSTRAINT PK_tbl_project_expenditure PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_expenditure_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_expenditure_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
+        CONSTRAINT FK_tbl_project_expenditure_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id),
+        CONSTRAINT CK_tbl_project_expenditure_month CHECK (month IS NULL OR month BETWEEN 1 AND 12)
     );
-    CREATE UNIQUE INDEX tbl_project_expenditure_project_year_quarter ON dbo.tbl_project_expenditure (project_id, financial_year, quarter);
     PRINT 'Created table tbl_project_expenditure';
 END
+
+-- Expenditure was once entered per quarter: add month and year, and replace the
+-- one-row-per-quarter index with one row per month
+IF COL_LENGTH(N'dbo.tbl_project_expenditure', N'month') IS NULL
+    ALTER TABLE dbo.tbl_project_expenditure ADD month TINYINT NULL;
+IF COL_LENGTH(N'dbo.tbl_project_expenditure', N'year') IS NULL
+    ALTER TABLE dbo.tbl_project_expenditure ADD year INT NULL;
+IF OBJECT_ID(N'dbo.CK_tbl_project_expenditure_month', N'C') IS NULL
+    EXEC sp_executesql N'ALTER TABLE dbo.tbl_project_expenditure ADD CONSTRAINT CK_tbl_project_expenditure_month CHECK (month IS NULL OR month BETWEEN 1 AND 12);';
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.tbl_project_expenditure') AND name = N'tbl_project_expenditure_project_year_quarter')
+    DROP INDEX tbl_project_expenditure_project_year_quarter ON dbo.tbl_project_expenditure;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.tbl_project_expenditure') AND name = N'tbl_project_expenditure_project_year_month')
+    EXEC sp_executesql N'CREATE UNIQUE INDEX tbl_project_expenditure_project_year_month ON dbo.tbl_project_expenditure (project_id, financial_year, month);';
 
 -- Actual Outcomes: expected and achieved values of a measurable outcome
 IF OBJECT_ID(N'dbo.tbl_project_outcome', N'U') IS NULL
@@ -198,8 +214,8 @@ BEGIN
         expected_value DECIMAL(18,2)     NOT NULL,
         actual_value   DECIMAL(18,2)     NULL,
         updated_by     INT               NULL,
-        created_at     DATETIMEOFFSET    NOT NULL,
-        updated_at     DATETIMEOFFSET    NOT NULL,
+        created_at     DATETIME    NOT NULL,
+        updated_at     DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project_outcome PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_outcome_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
         CONSTRAINT FK_tbl_project_outcome_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
@@ -223,7 +239,7 @@ BEGIN
         mime_type     NVARCHAR(100)     NOT NULL,
         size_bytes    INT               NOT NULL,
         uploaded_by   INT               NULL,
-        created_at    DATETIMEOFFSET    NOT NULL,
+        created_at    DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project_file PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_file_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
         CONSTRAINT FK_tbl_project_file_uploaded_by FOREIGN KEY (uploaded_by) REFERENCES dbo.tbl_user (user_id)
