@@ -68,7 +68,7 @@ export default function StageWorkbench({
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded border border-white/15 bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider">
-                {project ? `${project.status === 'Dropped' ? 'View' : 'Edit'} Project: ${project.projectCode}` : 'New Project'}
+                {project ? `${project.status === 0 ? 'View' : 'Edit'} Project: ${project.projectCode}` : 'New Project'}
               </span>
               {/* {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold"> {projectStageOf(stages, currentKey) || `${currentKey}`}</span>} */}
               {project && (

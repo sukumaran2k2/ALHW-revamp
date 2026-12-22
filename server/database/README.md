@@ -27,9 +27,10 @@ Run them in this order:
 | `07_lists_from_database.sql` | Moves lists that used to be in the code into the database: creates and fills `mmt_criticality`, `mmt_quarter`, `mmt_title` and `mmt_project_sub_stage`, adds `stage_key`, `project_stage`, `step_label` and `step_hint` to `mmt_project_stage`, and replaces the text column `substage` of `tbl_project_substage` and `tbl_project_file` with `substage_id`. Drops the old `mmt_project_substage` table after pointing its foreign keys at `mmt_project_sub_stage` (same ids 1–4). Back up first: it drops a column and a table. |
 | `08_planned_date_revisions.sql` | Creates `tbl_project_date_revision`, the history of the planned dates revised on the Project Planning and Under Tendering screens. `tbl_project_substage` holds the latest dates. Adds back its sub-stage foreign key if it was lost when `mmt_project_substage` was dropped. |
 | `09_datetime_columns.sql` | Changes every `DATETIMEOFFSET` column to `DATETIME` holding Indian time (+05:30), as in the other portals: moves each value to +05:30 first, so no time shifts, and puts defaults back as `GETDATE()`. Changes nothing on a database that has no `DATETIMEOFFSET` columns. Back up first. |
+| `10_project_status.sql` | Changes `tbl_project.status` from text (`Active` / `Dropped`) to `TINYINT`: 1 = active, 0 = dropped, default 1. Stops without changing anything if a value is neither. Changes nothing once the column is a number. `tbl_project_drop_request.status` stays text. Back up first. |
 
 ```bash
-for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records 06_spec_columns 07_lists_from_database 08_planned_date_revisions 09_datetime_columns; do
+for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records 06_spec_columns 07_lists_from_database 08_planned_date_revisions 09_datetime_columns 10_project_status; do
   sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/$f.sql || break
 done
 ```
