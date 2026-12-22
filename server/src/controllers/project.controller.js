@@ -14,7 +14,7 @@ const {
   checkOrder,
   notFuture,
 } = require('../utils/validate')
-const { userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
+const { userSummary, pendingRequest, findProject, isDropped, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
 // const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
 // const { updateCurrentStage } = require('../services/currentStage.service') 
 const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
@@ -180,6 +180,7 @@ exports.createProject = async (req, res) => {
 
     currentStageId: CURRENT_STAGE.PLANNING,
     stageUpdatedDate: new Date(),
+    active: 1,
 
     createdBy: req.user.id,
     updatedBy: req.user.id,
@@ -264,7 +265,7 @@ const requestIncludes = [
 exports.createDropRequest = async (req, res) => {
   const project = await findProject(req.params.id)
 
-  if (project.status === PROJECT_STATUS.DROPPED) {
+  if (isDropped(project)) {
     throw conflict('This project has already been dropped')
   }
 
@@ -327,9 +328,10 @@ exports.decideDropRequest = async (req, res) => {
       { where: { id: request.id, status: DROP_REQUEST_STATUS.PENDING }, transaction }
     )
     if (changed === 0) throw conflict('This request has already been decided')
+    // Only the approval drops the project; a rejected one stays active
     if (decision === 'approve') {
       await Project.update(
-        { status: PROJECT_STATUS.DROPPED, updatedBy: req.user.id },
+        { status: PROJECT_STATUS.DROPPED, active: 0, updatedBy: req.user.id },
         { where: { id: request.projectId }, transaction }
       )
     }

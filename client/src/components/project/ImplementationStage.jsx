@@ -21,7 +21,6 @@ import { HighlightCard, Modal, RowActions, SectionHeader, SelectInput, WbButton,
 const TABS = [
   { key: 'milestones', label: 'Milestone & Delay', icon: Target },
   { key: 'expenditure', label: 'Expenditure Details', icon: IndianRupee },
-  { key: 'outcomes', label: 'Actual Outcomes', icon: BarChart3 },
 ]
 
 const MONTHS = [
@@ -444,62 +443,6 @@ function ExpenditureTab(props) {
   )
 }
 
-function OutcomesTab(props) {
-  const { disabled } = props
-  const list = useServerList(props, 'outcomes')
-  const [editing, setEditing] = useState(null)
-  const masters = useMasters()
-  return (
-    <div className="space-y-4">
-      <SectionHeader
-        icon={BarChart3}
-        title="Actual Outcomes"
-        subtitle="Expected measurable outcomes and what was achieved"
-        actions={!disabled && <WbButton onClick={() => setEditing({})}><Plus size={13} aria-hidden="true" /> Add Outcome</WbButton>}
-      />
-      <Alert type="error">{list.error}</Alert>
-      <WbTable
-        rows={list.items}
-        empty="No outcomes added yet."
-        columns={[
-          { key: 'sl', label: 'Sl. No.', render: (_, i) => i + 1 },
-          { key: 'id', label: 'Outcome ID', render: (r) => <span className="font-mono">{rowCode('OUT', r.id)}</span> },
-          { key: 'outcomeType', label: 'Outcome Type', render: (r) => <span className="text-ink">{r.outcomeType}</span> },
-          { key: 'year', label: 'Year' },
-          { key: 'expectedValue', label: 'Expected Outcome Value', align: 'right' },
-          { key: 'actualValue', label: 'Actual Outcome Value', align: 'right', render: (r) => r.actualValue ?? '-' },
-          { key: 'unit', label: 'Outcome Unit' },
-          {
-            key: 'progress',
-            label: 'Progress',
-            render: (r) => (num(r.actualValue) !== null && num(r.expectedValue) ? `${Math.round((r.actualValue / r.expectedValue) * 100)}%` : '-'),
-          },
-          { key: 'a', label: 'Edit', render: (r) => <RowActions disabled={disabled} onEdit={() => setEditing(r)} onDelete={() => list.remove(r, `outcome "${r.outcomeType}"`)} /> },
-        ]}
-      />
-      {editing && (
-        <RowModal
-          title={editing.id ? 'Edit Outcome' : 'Add Outcome'}
-          initial={editing}
-          fields={[
-            { key: 'outcomeType', label: 'Outcome Type', options: withCurrent(masters.outcomeTypes, editing.outcomeType), required: true, wide: true },
-            { key: 'year', label: 'Year', type: 'number', min: 2000, max: 2100, step: 1, required: true },
-            { key: 'unit', label: 'Outcome Unit', options: withCurrent(masters.outcomeUnits, editing.unit), required: true },
-            { key: 'expectedValue', label: 'Expected Outcome Value', type: 'number', min: 0, step: 'any', required: true },
-            { key: 'actualValue', label: 'Actual Outcome Value', type: 'number', min: 0, step: 'any' },
-          ]}
-          validate={(f) => (Number(f.expectedValue) < 0 || Number(f.actualValue) < 0 ? 'Outcome values cannot be negative.' : null)}
-          onSave={async (f) => {
-            await list.save({ ...f, expectedValue: Number(f.expectedValue), actualValue: num(f.actualValue) })
-            setEditing(null)
-          }}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </div>
-  )
-}
-
 // ── Stage 3: Under Implementation ─────────────────────────────
 
 export default function ImplementationStage(props) {
@@ -508,7 +451,6 @@ export default function ImplementationStage(props) {
   const TABS = [
     { key: 'milestones', label: 'Milestone & Delay', icon: Target },
     { key: 'expenditure', label: 'Expenditure Details', icon: IndianRupee },
-    { key: 'outcomes', label: 'Actual Outcomes', icon: BarChart3 },
   ]
 
   const expenditureTotal = (props.records?.expenditures ?? [])
@@ -586,9 +528,6 @@ export default function ImplementationStage(props) {
     financialProgress={financialProgress}
   />
 )}
-
-      {tab === 'outcomes' && <OutcomesTab {...props} />}
-
     </div>
   )
 }

@@ -138,22 +138,6 @@ const ProjectExpenditure = sequelize.define(
   ])
 )
 
-// Expected and achieved measurable outcomes
-const ProjectOutcome = sequelize.define(
-  'ProjectOutcome',
-  {
-    id: id(),
-    projectId: projectId(),
-    outcomeType: { type: DataTypes.STRING(200), allowNull: false },
-    year: { type: DataTypes.INTEGER, allowNull: false },
-    unit: { type: DataTypes.STRING(50), allowNull: false },
-    expectedValue: decimal('expectedValue', 18, 2),
-    actualValue: decimal('actualValue', 18, 2, true),
-    updatedBy: userRef(),
-  },
-  options('tbl_project_outcome', [{ name: 'tbl_project_outcome_project_id', fields: ['project_id'] }])
-)
-
 // An uploaded file. The bytes are on disk (UPLOAD_DIR) under storedName.
 const ProjectFile = sequelize.define(
   'ProjectFile',
@@ -191,6 +175,5 @@ module.exports = {
   ProjectSubstage,
   ProjectActivity,
   ProjectExpenditure,
-  ProjectOutcome,
   ProjectFile,
 }

@@ -1,6 +1,6 @@
 // How a project's status reads and looks, the same on every page
 export function projectStatus(project) {
-  if (project.status === 'Dropped') return { label: 'Dropped', tone: 'danger' }
+  if (project.status === 0) return { label: 'Dropped', tone: 'danger' }
   if (project.pendingDropRequest) return { label: 'Drop Requested', tone: 'warning' }
   return { label: 'Active', tone: 'success' }
 }

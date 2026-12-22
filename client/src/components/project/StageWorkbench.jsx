@@ -9,7 +9,7 @@ const CARDS = [
   { key: 'details', id: 0, label: 'Project Details', hint: 'Details & location' },
   { key: 'planning', id: 1, label: 'Prefeasibility / DPR', hint: 'Survey & DPR preparation' },
   { key: 'tendering', id: 2, label: 'Tendering / Award', hint: 'Tender & award of contract' },
-  { key: 'implementation', id: 3, label: 'Under Implementation', hint: 'Progress, expenditure, outcomes' },
+  { key: 'implementation', id: 3, label: 'Under Implementation', hint: 'Progress, expenditure' },
   { key: 'completion', id: 4, label: 'Project Completion', hint: 'Completion date & certificate' },
 ]
 const idxOf = (key) => CARDS.findIndex((c) => c.key === key)

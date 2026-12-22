@@ -20,7 +20,7 @@ export const tabForKey = (tabs, key) =>
 
 // Main stage is stored in tbl_project.current_stage_id.
 export function tabKeyOf(project) {
-  if (project.status === 'Dropped') return 'dropped'
+  if (project.status === 0) return 'dropped'
 
   return STAGE_KEY_BY_ID[Number(project.currentStageId)] ?? null
 }

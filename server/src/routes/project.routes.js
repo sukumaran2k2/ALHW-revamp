@@ -28,7 +28,7 @@ router.get('/:id/records', records.getRecords)
 router.post('/:id/cost-revisions', records.reviseCost)
 router.put('/:id/substages', records.saveSubstages)
 router.post('/:id/substages/:substageId/date-revisions', records.reviseSubstageDates)
-for (const list of ['activities', 'expenditures', 'outcomes']) {
+for (const list of ['activities', 'expenditures']) {
   router.post(`/:id/${list}`, records.createRow(list))
   router.put(`/:id/${list}/:rowId`, records.updateRow(list))
   router.delete(`/:id/${list}/:rowId`, records.deleteRow(list))

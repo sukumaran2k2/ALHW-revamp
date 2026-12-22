@@ -22,7 +22,6 @@ const {
   ProjectSubstage,
   ProjectActivity,
   ProjectExpenditure,
-  ProjectOutcome,
   ProjectFile,
 } = records
 
@@ -49,7 +48,6 @@ for (const [Model, as, userKey] of [
   [ProjectSubstage, 'substages', 'updatedBy'],
   [ProjectActivity, 'activities', 'updatedBy'],
   [ProjectExpenditure, 'expenditures', 'updatedBy'],
-  [ProjectOutcome, 'outcomes', 'updatedBy'],
   [ProjectFile, 'files', 'uploadedBy'],
 ]) {
   Project.hasMany(Model, { foreignKey: 'projectId', as, ...noCascade })

@@ -47,8 +47,6 @@ const MmtIsland = defineMaster('MmtIsland', 'mmt_island', 'island', {
   islandGroupId: { type: DataTypes.INTEGER, allowNull: true },
   ...code('island_code'),
 })
-const MmtOutcomeType = defineMaster('MmtOutcomeType', 'mmt_outcome_type', 'outcome_type')
-const MmtOutcomeUnit = defineMaster('MmtOutcomeUnit', 'mmt_outcome_unit', 'outcome_unit')
 const MmtCriticality = defineMaster('MmtCriticality', 'mmt_criticality', 'criticality')
 const MmtQuarter = defineMaster('MmtQuarter', 'mmt_quarter', 'quarter')
 // Mr., Mrs. ... of a user
@@ -136,8 +134,6 @@ const MASTERS = {
   departments: MmtDepartment,
   islandGroups: MmtIslandGroup,
   islands: MmtIsland,
-  outcomeTypes: MmtOutcomeType,
-  outcomeUnits: MmtOutcomeUnit,
   criticalities: MmtCriticality,
   quarters: MmtQuarter,
   titles: MmtTitle,
@@ -152,8 +148,6 @@ module.exports = {
   MmtDepartment,
   MmtIslandGroup,
   MmtIsland,
-  MmtOutcomeType,
-  MmtOutcomeUnit,
   MmtCriticality,
   MmtQuarter,
   MmtTitle,

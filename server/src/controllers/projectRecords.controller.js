@@ -6,7 +6,6 @@ const {
   ProjectSubstage,
   ProjectActivity,
   ProjectExpenditure,
-  ProjectOutcome,
   ProjectFile,
   sequelize,
 } = require('../models')
@@ -97,16 +96,15 @@ async function loadDateRevisions(projectId) {
 exports.getRecords = async (req, res) => {
   const project = await findProject(req.params.id)
   const where = { projectId: project.id }
-  const [substages, costRevisions, dateRevisions, activities, expenditures, outcomes, files] = await Promise.all([
+  const [substages, costRevisions, dateRevisions, activities, expenditures, files] = await Promise.all([
     loadSubstages(project.id),
     loadCostRevisions(project.id),
     loadDateRevisions(project.id),
     ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
     ProjectExpenditure.findAll({ where, order: [['year', 'ASC'], ['month', 'ASC']] }),
-    ProjectOutcome.findAll({ where, order: [['id', 'ASC']] }),
     ProjectFile.findAll({ where, include: fileIncludes, order: [['id', 'ASC']] }),
   ])
-  res.json({ substages, costRevisions, dateRevisions, activities, expenditures, outcomes, files: files.map(fileToResponse) })
+  res.json({ substages, costRevisions, dateRevisions, activities, expenditures, files: files.map(fileToResponse) })
 }
 
 function requireRemarks(body) {
@@ -484,8 +482,7 @@ const checkOutcomeMasters = (projectId, row) =>
 
 const LISTS = {
   activities: { Model: ProjectActivity, clean: cleanActivity, label: 'Activity' },
-  expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditure },
-  outcomes: { Model: ProjectOutcome, clean: cleanOutcome, label: 'Outcome', check: checkOutcomeMasters },
+  expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditure }
 }
 
 

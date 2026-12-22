@@ -7,6 +7,7 @@ import { Alert, PageTitle, StatusBadge } from '../components/ui'
 import { formatDateTime } from '../lib/format'
 import { listDropRequests } from '../api/projects'
 import { useAuthStore } from '../stores/useAuthStore'
+import { useProjectStore } from '../stores/useProjectStore'
 import { canDecideDropRequest } from '../constants/roles'
 import { DROP_REQUEST_TONES } from '../lib/projectStatus'
 
@@ -15,6 +16,7 @@ const STATUSES = ['Pending', 'Approved', 'Rejected', 'All']
 export default function DropRequestsPage() {
   const user = useAuthStore((s) => s.user)
   const isDecider = canDecideDropRequest(user)
+  const fetchProjects = useProjectStore((s) => s.fetchProjects)
 
   const [status, setStatus] = useState(isDecider ? 'Pending' : 'All')
   // What was loaded, and for which filter: a result for another filter counts as still loading
@@ -169,6 +171,7 @@ export default function DropRequestsPage() {
             setNotice(`${reviewing.projectCode}: ${decision === 'approve' ? 'project dropped.' : 'drop request rejected.'}`)
             setReviewing(null)
             setVersion((v) => v + 1)
+            fetchProjects({ force: true }) // moves an approved project to the Dropped tab
           }}
         />
       )}

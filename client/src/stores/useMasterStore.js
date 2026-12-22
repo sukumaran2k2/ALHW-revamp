@@ -9,8 +9,6 @@ const EMPTY = {
   departments: [],
   islandGroups: [],
   islands: [],
-  outcomeTypes: [],
-  outcomeUnits: [],
   criticalities: [],
   quarters: [],
   titles: [],

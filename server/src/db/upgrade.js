@@ -20,7 +20,6 @@ const RENAMED_TABLES = [
   ['project_substages', 'tbl_project_substage'],
   ['project_activities', 'tbl_project_activity'],
   ['project_expenditures', 'tbl_project_expenditure'],
-  ['project_outcomes', 'tbl_project_outcome'],
   ['project_files', 'tbl_project_file'],
 ]
 

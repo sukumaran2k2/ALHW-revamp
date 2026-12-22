@@ -24,10 +24,15 @@ async function findProject(id, options = {}) {
   return project
 }
 
+// active: 1 = active project, 0 = dropped project
+const isDropped = (project) =>
+  project.status === PROJECT_STATUS.DROPPED ||
+  (project.active !== undefined && project.active !== null && Number(project.active) === 0)
+
 // A project that may still be changed: a dropped one is read-only
 async function findEditableProject(id, options) {
   const project = await findProject(id, options)
-  if (project.status === PROJECT_STATUS.DROPPED) throw conflict('A dropped project cannot be edited')
+  if (isDropped(project)) throw conflict('A dropped project cannot be edited')
   return project
 }
 
@@ -82,4 +87,4 @@ function fileToResponse(file) {
 //   return { ...rest, substage: master?.key ?? null }
 // }
 
-module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, findEditableProject, createWithNextCode, toResponse }
+module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, isDropped, findEditableProject, createWithNextCode, toResponse }

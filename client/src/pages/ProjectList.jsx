@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, FileX2, Gavel, HardHat, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, FileX2, Gavel, HardHat, RotateCcw, SlidersHorizontal, Trash2,Ban } from 'lucide-react'
 import { RaiseDropModal, ReviewDropModal } from '../components/DropModals'
 import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useProjectStore } from '../stores/useProjectStore'
 import { listDropRequests } from '../api/projects'
 import { formatCrore } from '../lib/projectStatus'
+import { isDropped } from '../lib/projectActive'
 import { stageTabs, tabForKey, toListRow } from '../lib/projectStages'
 import { useMasters } from '../stores/useMasterStore'
 import { formatDate } from '../lib/format'
@@ -88,7 +89,8 @@ function DropButton({ row, user, onDrop }) {
       title={label}
       aria-label={label}
     >
-      {pending ? <Gavel size={14} strokeWidth={1.8} /> : <FileX2 size={14} strokeWidth={1.8} />}
+      {/* {pending ? <Gavel size={14} strokeWidth={1.8} /> : <FileX2 size={14} strokeWidth={1.8} />} */}
+      {pending ? <Gavel size={14} strokeWidth={1.8} /> : <Ban size={14} strokeWidth={1.8} />}
     </button>
   )
 }
@@ -397,21 +399,17 @@ export default function ProjectList() {
     }
   }, [dropVersion])
 
-  // Fields entered in the project form that the server does not store yet
-  // const allRows = useMemo(
-  //   () => projects.map((p) => toListRow(p, stages, dropDecisions)),
-  //   [projects, stages, dropDecisions]
-  // )
-
-
-  // The tab comes from current_stage_id; a project without one is listed nowhere
+  // Active projects (active 1) are listed under their current stage, also while a
+  // drop request is pending. Dropped projects (active 0) are listed under Dropped.
   const allRows = useMemo(
-    () => projects.map((p) => toListRow(p, stages, dropDecisions)),
+    () =>
+      projects.map((p) => {
+        const row = toListRow(p, stages, dropDecisions)
+        return isDropped(p) ? { ...row, status: 'Dropped', tabKey: 'dropped' } : row
+      }),
     [projects, stages, dropDecisions]
   )
 
-
-  
   const counts = useMemo(() => {
     const c = {}
     for (const r of allRows) c[r.tabKey] = (c[r.tabKey] ?? 0) + 1
