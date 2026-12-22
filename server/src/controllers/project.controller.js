@@ -14,7 +14,7 @@ const {
   checkOrder,
   notFuture,
 } = require('../utils/validate')
-const { userSummary, pendingRequest, findProject, isDropped, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
+const { userSummary, pendingRequest, findProject, isDropped, assertEditable, findEditableProject, createWithNextCode, toResponse } = require('../services/project.service')
 // const { checkMasterValues, findStageByKey, findStageByValue } = require('../services/master.service')
 // const { updateCurrentStage } = require('../services/currentStage.service') 
 const { PROJECT_STATUS, DROP_REQUEST_STATUS } = require('../constants/projects')
@@ -221,6 +221,9 @@ exports.updateProject = async (req, res) => {
     if (!lockedProject) {
       throw notFound('Project not found')
     }
+
+    // It may have been completed or dropped since it was first read
+    assertEditable(lockedProject)
 
     // Save the submitted form values first.
     await lockedProject.update(

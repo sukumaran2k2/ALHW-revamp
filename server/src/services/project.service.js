@@ -29,10 +29,18 @@ const isDropped = (project) =>
   project.status === PROJECT_STATUS.DROPPED ||
   (project.active !== undefined && project.active !== null && Number(project.active) === 0)
 
-// A project that may still be changed: a dropped one is read-only
+// Refuses changes to a dropped or completed project: both are read-only
+function assertEditable(project) {
+  // Loaded here, not at the top, so the two services cannot block each other's loading
+  const { CURRENT_STAGE } = require('./currentStage.service')
+  if (isDropped(project)) throw conflict('A dropped project cannot be edited')
+  if (Number(project.currentStageId) === CURRENT_STAGE.COMPLETION) throw conflict('A completed project cannot be edited')
+}
+
+// A project that may still be changed
 async function findEditableProject(id, options) {
   const project = await findProject(id, options)
-  if (isDropped(project)) throw conflict('A dropped project cannot be edited')
+  assertEditable(project)
   return project
 }
 
@@ -87,4 +95,4 @@ function fileToResponse(file) {
 //   return { ...rest, substage: master?.key ?? null }
 // }
 
-module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, isDropped, findEditableProject, createWithNextCode, toResponse }
+module.exports = { fileIncludes, fileToResponse, userSummary, pendingRequest, findProject, isDropped, assertEditable, findEditableProject, createWithNextCode, toResponse }

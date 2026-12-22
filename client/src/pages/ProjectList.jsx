@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, FileX2, Gavel, HardHat, RotateCcw, SlidersHorizontal, Trash2,Ban } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, Gavel, HardHat, RotateCcw, SlidersHorizontal, Ban } from 'lucide-react'
 import { RaiseDropModal, ReviewDropModal } from '../components/DropModals'
 import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
@@ -20,7 +20,7 @@ const TAB_ICONS = {
   tendering: Gavel,
   implementation: HardHat,
   completion: CheckCircle2,
-  dropped: Trash2,
+  dropped: Ban,
 }
 
 // current_stage_id → tab
@@ -89,15 +89,15 @@ function DropButton({ row, user, onDrop }) {
       title={label}
       aria-label={label}
     >
-      {/* {pending ? <Gavel size={14} strokeWidth={1.8} /> : <FileX2 size={14} strokeWidth={1.8} />} */}
       {pending ? <Gavel size={14} strokeWidth={1.8} /> : <Ban size={14} strokeWidth={1.8} />}
     </button>
   )
 }
 
 function ActionCell({ row, user, onDrop }) {
-  const dropped = row.status === 'Dropped'
-  const label = `${dropped ? 'View' : 'Edit'} ${row.projectCode}`
+  // Dropped and completed projects are read-only
+  const readOnly = row.status === 'Dropped' || row.tabKey === 'completion'
+  const label = `${readOnly ? 'View' : 'Edit'} ${row.projectCode}`
   return (
     <div className="flex items-center justify-center gap-1">
       <Link
@@ -106,7 +106,7 @@ function ActionCell({ row, user, onDrop }) {
         title={label}
         aria-label={label}
       >
-        {dropped ? <Eye size={14} strokeWidth={1.8} /> : <Edit2 size={14} strokeWidth={1.8} />}
+        {readOnly ? <Eye size={14} strokeWidth={1.8} /> : <Edit2 size={14} strokeWidth={1.8} />}
       </Link>
       <DropButton row={row} user={user} onDrop={onDrop} />
     </div>

@@ -32,7 +32,10 @@ function Workbench({ project, initialRecords, onSaved }) {
     (changes) => setRecords((r) => ({ ...r, ...(typeof changes === 'function' ? changes(r) : changes) })),
     []
   )
-  const disabled = project.status === 'Dropped'
+  const dropped = project.status === 'Dropped'
+  const completed = !dropped && currentKey === 'completion'
+  // Dropped and completed projects are read-only
+  const disabled = dropped || completed
   const projectId = project.id
 
   const fileActions = useMemo(
@@ -104,7 +107,12 @@ function Workbench({ project, initialRecords, onSaved }) {
   onOpen={setActiveKey}
   submitting={submitting}
 >
-      {disabled && (
+      {completed && (
+        <Alert type="success" className="mb-5">
+          This project has been completed. Its details are frozen and can no longer be edited.
+        </Alert>
+      )}
+      {dropped && (
         <Alert type="warning" className="mb-5">
           This project has been dropped and can no longer be edited.
         </Alert>
