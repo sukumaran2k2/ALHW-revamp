@@ -38,6 +38,9 @@ const lookupOptions = (tableName) => ({
 const code = (field) => ({ code: { type: DataTypes.STRING(10), allowNull: true, field } })
 
 const MmtFundingCategory = defineMaster('MmtFundingCategory', 'mmt_funding_category', 'funding_category')
+const MmtFundingAgency = defineMaster('MmtFundingAgency', 'mmt_funding_agency', 'funding_agency', {
+  fundingCategoryId: { type: DataTypes.INTEGER, allowNull: false },
+})
 const MmtPlan = defineMaster('MmtPlan', 'mmt_plan', 'plan')
 const MmtDivision = defineMaster('MmtDivision', 'mmt_division', 'division', code('division_code'))
 const MmtDepartment = defineMaster('MmtDepartment', 'mmt_department', 'department', code('department_code'))
@@ -129,6 +132,7 @@ MmtUserRole.beforeValidate((row) => {
 // Response key → model: the plain name lists of GET /api/masters
 const MASTERS = {
   fundingCategories: MmtFundingCategory,
+  fundingAgencies: MmtFundingAgency,
   plans: MmtPlan,
   divisions: MmtDivision,
   departments: MmtDepartment,
@@ -154,4 +158,5 @@ module.exports = {
   MmtProjectSubstage,
   MmtProjectStage,
   MmtUserRole,
+  MmtFundingAgency
 }

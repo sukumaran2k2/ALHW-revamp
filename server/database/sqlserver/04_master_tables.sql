@@ -34,6 +34,27 @@ BEGIN
     PRINT 'Created table mmt_funding_category';
 END
 
+-- Funding Agency of a project
+IF OBJECT_ID(N'dbo.mmt_funding_agency', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.mmt_funding_agency (
+        funding_agency_id   INT IDENTITY(1,1) NOT NULL,
+        funding_agency_name NVARCHAR(200)     NOT NULL,
+        funding_category_id INT               NOT NULL,
+        sort_order          INT               NOT NULL CONSTRAINT DF_mmt_funding_agency_sort_order DEFAULT (0),
+        status              BIT               NOT NULL CONSTRAINT DF_mmt_funding_agency_status DEFAULT (1),
+        created_by          INT               NULL,
+        updated_by          INT               NULL,
+        created_at          DATETIMEOFFSET    NOT NULL,
+        updated_at          DATETIMEOFFSET    NOT NULL,
+        CONSTRAINT PK_mmt_funding_agency PRIMARY KEY (funding_agency_id),
+        CONSTRAINT UQ_mmt_funding_agency_name UNIQUE (funding_agency_name),
+        CONSTRAINT FK_mmt_funding_agency_category FOREIGN KEY (funding_category_id)
+            REFERENCES dbo.mmt_funding_category (funding_category_id)
+    );
+    PRINT 'Created table mmt_funding_agency';
+END
+
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_funding_category)
 BEGIN
     INSERT INTO dbo.mmt_funding_category (funding_category_name, sort_order, status, created_at, updated_at)
@@ -328,6 +349,8 @@ BEGIN
     ) AS v (name, sort_order);
     PRINT 'Added 7 rows to mmt_outcome_unit';
 END
+
+
 
 COMMIT TRANSACTION;
 GO

@@ -17,7 +17,8 @@ const SECTIONS = [
 
 // Required fields of the old portal's form, by section
 const REQUIRED = {
-  general: { name: 'Project Name', cost: 'Project Cost', referenceNumber: 'Project Reference Number', brief: 'Project Brief'},
+  general: { name: 'Project Name', cost: 'Project Cost',expectedStartDate: 'Expected Start Date',
+    expectedEndDate: 'Expected End Date',referenceNumber: 'Project Reference Number', brief: 'Project Brief'},
   funding: { fundingCategory: 'Funding Agency Category', plan: 'Plan', division: 'Division', department: 'Department' },
   location: {
     islandGroup: 'Island Group',
@@ -70,7 +71,7 @@ function validate(form) {
   if (form.latitude !== '' && !(lat >= -90 && lat <= 90)) errors.latitude = { section: 'location', text: 'Latitude must be between -90 and 90.' }
   if (form.longitude !== '' && !(lng >= -180 && lng <= 180)) errors.longitude = { section: 'location', text: 'Longitude must be between -180 and 180.' }
   if (form.expectedStartDate && form.expectedEndDate && form.expectedEndDate < form.expectedStartDate) {
-    errors.expectedEndDate = { section: 'location', text: 'Expected End Date cannot be before the Expected Start Date.' }
+    errors.expectedEndDate = { section: 'general', text: 'Expected End Date cannot be before the Expected Start Date.' }
   }
   return errors
 }
@@ -263,6 +264,22 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
                 </>
               )}
             </WbField>
+                        <WbField label="Expected Start Date" required>
+              {(id) => (
+                <>
+                  <input id={id} type="date" value={form.expectedStartDate} onChange={onInput('expectedStartDate')} disabled={disabled} className={wbInput} />
+                  {err('expectedStartDate')}
+                </>
+              )}
+            </WbField>
+            <WbField label="Expected End Date" required>
+              {(id) => (
+                <>
+                  <input id={id} type="date" min={form.expectedStartDate || undefined} value={form.expectedEndDate} onChange={onInput('expectedEndDate')} disabled={disabled} className={wbInput} />
+                  {err('expectedEndDate')}
+                </>
+              )}
+            </WbField>
             <WbField label="Criticality" required>
               {(id) => <SelectInput id={id} value={form.criticality} onChange={set('criticality')} options={withCurrent(masters.criticalities, form.criticality)} disabled={disabled} />}
             </WbField>
@@ -282,31 +299,56 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
         </div>
       )}
 
-      {section === 'funding' && (
-        <div className="space-y-4">
-          <SectionHeader icon={Landmark} title="Funding & Department" subtitle="Who funds the project and under which plan" />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {[
-              ['fundingCategory', 'Funding Agency Category', masters.fundingCategories],
-              ['plan', 'Plan', masters.plans],
-              ['division', 'Division', masters.divisions],
-              ['department', 'Department', masters.departments],
-            ].map(([key, label, options]) => (
-              <WbField key={key} label={<>{label}</>} required>
-                {(id) => (
-                  <>
-                    <SelectInput id={id} value={form[key]} onChange={set(key)} options={withCurrent(options, form[key])} disabled={disabled} />
-                    {err(key)}
-                  </>
-                )}
-              </WbField>
-            ))}
-            <WbField label={<>Funding Agency</>}>
-              {(id) => <input id={id} value={form.fundingAgency} onChange={onInput('fundingAgency')} maxLength={200} disabled={disabled} className={wbInput} />}
-            </WbField>
-          </div>
-        </div>
-      )}
+            {section === 'funding' && (
+            <div className="space-y-4">
+              <SectionHeader icon={Landmark} title="Funding & Department" subtitle="Who funds the project and under which plan" />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <WbField label="Funding Agency Category" required>
+                  {(id) => (
+                    <>
+                      <SelectInput
+                        id={id}
+                        value={form.fundingCategory}
+                        onChange={(v) => setForm((f) => ({ ...f, fundingCategory: v, fundingAgency: '' }))}
+                        options={withCurrent(masters.fundingCategories, form.fundingCategory)}
+                        disabled={disabled}
+                      />
+                      {err('fundingCategory')}
+                    </>
+                  )}
+                </WbField>
+                <WbField label="Funding Agency">
+                  {(id) => (
+                    <SelectInput
+                      id={id}
+                      value={form.fundingAgency}
+                      onChange={set('fundingAgency')}
+                      options={withCurrent(
+                        (masters.fundingAgencyList ?? []).filter((a) => a.category === form.fundingCategory).map((a) => a.name),
+                        form.fundingAgency
+                      )}
+                      placeholder="-- Select Funding Agency --"
+                      disabled={disabled || !form.fundingCategory}
+                    />
+                  )}
+                </WbField>
+                {[
+                  ['plan', 'Plan', masters.plans],
+                  ['division', 'Division', masters.divisions],
+                  ['department', 'Department', masters.departments],
+                ].map(([key, label, options]) => (
+                  <WbField key={key} label={label} required>
+                    {(id) => (
+                      <>
+                        <SelectInput id={id} value={form[key]} onChange={set(key)} options={withCurrent(options, form[key])} disabled={disabled} />
+                        {err(key)}
+                      </>
+                    )}
+                  </WbField>
+                ))}
+              </div>
+            </div>
+          )}
 
       {section === 'location' && (
         <div className="space-y-4">
@@ -344,22 +386,7 @@ export default function DetailsStage({ project, records, updateRecords, saveProj
                 </>
               )}
             </WbField>
-            <WbField label={<>Expected Start Date</>} required>
-              {(id) => (
-                <>
-                  <input id={id} type="date" value={form.expectedStartDate} onChange={onInput('expectedStartDate')} disabled={disabled} className={wbInput} />
-                  {err('expectedStartDate')}
-                </>
-              )}
-            </WbField>
-            <WbField label={<>Expected End Date</>} required>
-              {(id) => (
-                <>
-                  <input id={id} type="date" min={form.expectedStartDate || undefined} value={form.expectedEndDate} onChange={onInput('expectedEndDate')} disabled={disabled} className={wbInput} />
-                  {err('expectedEndDate')}
-                </>
-              )}
-            </WbField>
+           
           </div>
         </div>
       )}

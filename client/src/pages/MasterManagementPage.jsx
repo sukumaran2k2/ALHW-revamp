@@ -16,6 +16,7 @@ import {
   Gauge,
   Tag,
   ShieldCheck,
+  Building2,
 } from 'lucide-react'
 import { Alert, PageTitle } from '../components/ui'
 import { primaryBg } from '../components/styles'
@@ -28,6 +29,7 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50]
 
 const MASTER_TYPES = [
   { key: 'fundingCategories', label: 'Funding Category', icon: Wallet },
+  { key: 'fundingAgencies', label: 'Funding Agency', icon: Building2 },
   { key: 'plans', label: 'Plan', icon: ClipboardList },
   { key: 'divisions', label: 'Division', icon: Network },
   { key: 'departments', label: 'Department', icon: Building },
@@ -38,6 +40,10 @@ const MASTER_TYPES = [
 ]
 
 const FORM_FIELDS = {
+    fundingAgencies: [
+    { key: 'fundingCategoryId', label: 'Funding Category Name', type: 'select', required: true },
+    { key: 'name', label: 'Funding Agency Name', required: true, maxLength: 200 },
+  ],
   // As long as the columns they are saved in
   criticalities: [{ key: 'name', label: 'Criticality Name', required: true, maxLength: 40 }],
   titles: [{ key: 'name', label: 'Title Name', required: true, maxLength: 10 }],
@@ -229,8 +235,10 @@ export default function MasterManagementPage() {
   const master = MASTER_TYPES.find((m) => m.key === type)
   const { label, icon: MasterIcon } = master
   const isIsland = type === 'islands'
+  const isAgency = type === 'fundingAgencies'
   const showCode = type === 'userRoles'
-  const columnCount = 4 + (isIsland ? 1 : 0) + (showCode ? 1 : 0)
+  const columnCount = 4 + (isIsland || isAgency ? 1 : 0) + (showCode ? 1 : 0)
+  
 
   // Success messages fade away on their own; errors stay until the next action
   useEffect(() => {
@@ -249,7 +257,7 @@ export default function MasterManagementPage() {
       if (statusFilter === 'active' && !r.status) return false
       if (statusFilter === 'inactive' && r.status) return false
       if (!q) return true
-      return [r.name, r.roleCode, isIsland ? groupName(r.islandGroupId) : null]
+      return [r.name, r.roleCode, isIsland ? groupName(r.islandGroupId) : null, isAgency ? groupName(r.fundingCategoryId) : null]
         .filter(Boolean)
         .some((v) => v.toString().toLowerCase().includes(q))
     })
@@ -271,11 +279,19 @@ export default function MasterManagementPage() {
     setFeedback({ type: null, text: '' })
     const requests = [listMaster(type)]
     if (isIsland) requests.push(listMaster('islandGroups'))
+    if (isAgency) {
+      setRows([])   // don't show the previous master's rows
+      setGroups([])
+      listMaster('fundingCategories')
+        .then(setGroups)
+        .catch((err) => report('error', `Could not load Funding Category: ${err.message}`))
+    }
     Promise.all(requests)
       .then(([list, groupList]) => {
         setRows(list)
         if (groupList) setGroups(groupList)
       })
+    
       .catch((err) => report('error', `Could not load ${label}: ${err.message}`))
       .finally(() => setLoading(false))
   }, [type]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -312,6 +328,7 @@ export default function MasterManagementPage() {
   const normalise = (values) => {
     const body = { ...values, userId }
     if ('islandGroupId' in body) body.islandGroupId = body.islandGroupId ? Number(body.islandGroupId) : null
+    if ('fundingCategoryId' in body) body.fundingCategoryId = Number(body.fundingCategoryId)
     return body
   }
 
@@ -461,6 +478,7 @@ export default function MasterManagementPage() {
                   <th className="px-4 py-2.5">{label} Name</th>
                   {showCode && <th className="px-4 py-2.5">Role Code</th>}
                   {isIsland && <th className="px-4 py-2.5">Island Group</th>}
+                  {isAgency && <th className="px-4 py-2.5">Funding Category</th>}
                   <th className="w-28 px-4 py-2.5">Status</th>
                   <th className="w-20 px-4 py-2.5 text-center">Actions</th>
                 </tr>
@@ -498,6 +516,9 @@ export default function MasterManagementPage() {
                       )}
                       {isIsland && (
                         <td className="px-4 py-2.5 text-ink-dim">{groupName(row.islandGroupId) ?? '—'}</td>
+                      )}
+                      {isAgency && (
+                        <td className="px-4 py-2.5 text-ink-dim">{groupName(row.fundingCategoryId) ?? '—'}</td>
                       )}
                       <td className="px-4 py-2.5">
                         <div

@@ -18,8 +18,20 @@ exports.listMasters = async (req, res) => {
     })
   )
   const [entries, stages, substages] = await Promise.all([lists, activeStages(), activeSubstages()])
+  const [agencies, categories] = await Promise.all([
+    MASTERS.fundingAgencies.findAll({
+      where: { status: true },
+      attributes: ['name', 'fundingCategoryId'],
+      order: [['sortOrder', 'ASC'], ['name', 'ASC']],
+    }),
+    MASTERS.fundingCategories.findAll({ attributes: ['id', 'name'] }),
+  ])
   res.json({
     ...Object.fromEntries(entries),
+    fundingAgencyList: agencies.map((a) => ({
+    name: a.name,
+    category: categories.find((c) => c.id === a.fundingCategoryId)?.name,
+    })),
     stages: stages.map(({ id, name, projectStage }) => ({ id, name, projectStage })),
     substages: substages.map(({ id, name, notApplicableLabel, stageId }) => ({
   id,
@@ -62,6 +74,13 @@ exports.createOne = async (req, res) => {
   const values = { name, sortOrder: Number(req.body.sortOrder) || 0 }
   if ('islandGroupId' in model.rawAttributes) values.islandGroupId = req.body.islandGroupId || null
 
+  // Funding Agency only: the category chosen in the dropdown
+  if ('fundingCategoryId' in model.rawAttributes) {
+    const fundingCategoryId = Number(req.body.fundingCategoryId)
+    if (!fundingCategoryId) throw badRequest('Funding Category is required')
+    values.fundingCategoryId = fundingCategoryId
+  }
+
   // Role only: the code typed in the Add dialog, and who created the row
   if ('roleCode' in model.rawAttributes && req.body.roleCode) {
     values.roleCode = String(req.body.roleCode).trim().toUpperCase().slice(0, 50)
@@ -77,7 +96,7 @@ exports.updateOne = async (req, res) => {
   const row = await model.findByPk(req.params.id)
   if (!row) throw notFound('Not found')
 
-  const { name, status, sortOrder, islandGroupId } = req.body
+  const { name, status, sortOrder, islandGroupId, fundingCategoryId } = req.body
   if (name !== undefined) {
     const trimmed = String(name).trim()
     if (!trimmed) throw badRequest('Name is required')
@@ -91,6 +110,11 @@ exports.updateOne = async (req, res) => {
   if (sortOrder !== undefined) row.sortOrder = Number(sortOrder) || 0
   if (islandGroupId !== undefined && 'islandGroupId' in model.rawAttributes) {
     row.islandGroupId = islandGroupId || null
+  }
+  // Funding Agency only
+  if (fundingCategoryId !== undefined && 'fundingCategoryId' in model.rawAttributes) {
+    if (!Number(fundingCategoryId)) throw badRequest('Funding Category is required')
+    row.fundingCategoryId = Number(fundingCategoryId)
   }
   // Role only: who changed the row
   if ('updatedBy' in model.rawAttributes) row.updatedBy = actingUserId(req)
