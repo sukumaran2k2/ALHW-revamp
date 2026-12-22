@@ -76,7 +76,7 @@ BEGIN
         physical_progress      INT               NULL,
         financial_progress     INT               NULL,
         remarks                NVARCHAR(1000)    NULL,
-        status                 NVARCHAR(20)      NOT NULL CONSTRAINT DF_tbl_project_status DEFAULT (N'Active'),   -- Active | Dropped
+        status                 TINYINT           NOT NULL CONSTRAINT DF_tbl_project_status DEFAULT (1),   -- 1 = active, 0 = dropped
         updated_by             INT               NULL,
         created_at             DATETIME    NOT NULL,
         updated_at             DATETIME    NOT NULL,

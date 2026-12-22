@@ -288,6 +288,45 @@ async function convertToDatetime(sequelize) {
   }
 }
 
+// tbl_project.status used to be text ('Active' | 'Dropped'). It is now a number:
+// 1 = active, 0 = dropped (PROJECT_STATUS). Any other text stops the start, with
+// the column left as it was.
+async function convertProjectStatus(sequelize, qi) {
+  const table = 'tbl_project'
+  if (!(await tableExists(qi, table))) return
+  const column = (await qi.describeTable(table)).status
+  if (!column || !/CHAR|TEXT/i.test(column.type)) return
+
+  const mssql = sequelize.getDialect() === 'mssql'
+  await sequelize.transaction(async (transaction) => {
+    const [unknown] = await sequelize.query(
+      `SELECT DISTINCT status FROM tbl_project WHERE status IS NULL OR LOWER(status) NOT IN ('active', 'dropped', '1', '0')`,
+      { transaction }
+    )
+    if (unknown.length) {
+      throw new Error(`tbl_project.status has values that are neither Active nor Dropped: ${unknown.map((r) => r.status).join(', ')}`)
+    }
+    if (mssql) {
+      await dropColumnDependencies(sequelize, table, 'status', transaction)
+      await sequelize.query(
+        `UPDATE tbl_project SET status = CASE WHEN LOWER(status) IN ('dropped', '0') THEN '0' ELSE '1' END`,
+        { transaction }
+      )
+      await sequelize.query(`ALTER TABLE tbl_project ALTER COLUMN status TINYINT NOT NULL`, { transaction })
+      await sequelize.query(`ALTER TABLE tbl_project ADD CONSTRAINT DF_tbl_project_status DEFAULT (1) FOR status`, { transaction })
+    } else {
+      await sequelize.query(`ALTER TABLE tbl_project ALTER COLUMN status DROP DEFAULT`, { transaction })
+      await sequelize.query(
+        `ALTER TABLE tbl_project ALTER COLUMN status TYPE SMALLINT
+           USING CASE WHEN LOWER(status) IN ('dropped', '0') THEN 0 ELSE 1 END`,
+        { transaction }
+      )
+      await sequelize.query(`ALTER TABLE tbl_project ALTER COLUMN status SET DEFAULT 1`, { transaction })
+    }
+  })
+  console.log('[db] tbl_project.status: text to number (1 = active, 0 = dropped)')
+}
+
 // Adds any model attribute that the existing table lacks
 async function addMissingColumns(qi, model) {
   const table = model.getTableName()
@@ -361,6 +400,7 @@ async function upgradeDatabase(sequelize, models) {
   await retireOldSubstageTable(sequelize, qi)
   await dropRemovedIndexes(qi)
   await convertToDatetime(sequelize)
+  await convertProjectStatus(sequelize, qi)
 
   if (await tableExists(qi, 'tbl_user')) {
     await dropRoleEnum(sequelize)

@@ -12,7 +12,7 @@ GO
 BEGIN TRANSACTION;
 
 INSERT INTO dbo.tbl_project (project_code, name, cost, stage, criticality, status, created_at, updated_at)
-SELECT v.project_code, v.name, v.cost, v.stage, v.criticality, N'Active', GETDATE(), GETDATE()
+SELECT v.project_code, v.name, v.cost, v.stage, v.criticality, 1, GETDATE(), GETDATE()
 FROM (VALUES
     (N'CP1', N'Development of Junglighat Harbour PHASE-II', 78.93, N'Project Completed', N'Project Completed'),
     (N'CP10', N'Restoration of damaged Breakwater at Hut Bay in Little Andaman.', 80.98, N'Project Completed', N'Project Completed'),
