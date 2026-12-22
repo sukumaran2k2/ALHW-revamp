@@ -4,12 +4,12 @@
   1. Creates and fills mmt_criticality, mmt_quarter and mmt_title.
   2. mmt_project_stage: adds stage_key, project_stage (the value
      tbl_project.stage holds), step_label and step_hint.
-  3. Creates and fills mmt_project_substage, the rows of the sub-stage date
-     tables. not_applicable_label is the label of the row's "not applicable"
-     tick box; NULL when the sub-stage always applies.
+  3. Creates and fills mmt_project_sub_stage (ids 1-4), the rows of the
+     sub-stage date tables. Drops the old mmt_project_substage, after pointing
+     the foreign keys of tbl_project_substage and tbl_project_file at the new table.
   4. tbl_project_substage and tbl_project_file: replaces the text column
      substage with substage_id. Stops, changing nothing, if a row has a sub-stage that is not in
-     mmt_project_substage.
+     mmt_project_sub_stage.
 
   5. mmt_user_role: adds sort_order when missing and corrects the name
      "SUPER ADMIN" to "Super Admin", as the permission rules spell it.
@@ -37,8 +37,8 @@ BEGIN
         status BIT NOT NULL CONSTRAINT DF_mmt_criticality_status DEFAULT (1),
         created_by INT NULL,
         updated_by INT NULL,
-        created_at DATETIMEOFFSET NOT NULL,
-        updated_at DATETIMEOFFSET NOT NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
         CONSTRAINT PK_mmt_criticality PRIMARY KEY (criticality_id),
         CONSTRAINT UQ_mmt_criticality_name UNIQUE (criticality_name)
     );
@@ -47,7 +47,7 @@ END
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_criticality)
 BEGIN
     INSERT INTO dbo.mmt_criticality (criticality_name, sort_order, status, created_at, updated_at)
-    SELECT v.name, v.sort_order, 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
+    SELECT v.name, v.sort_order, 1, GETDATE(), GETDATE()
     FROM (VALUES
         (N'High Critical', 1),
         (N'Medium Critical', 2),
@@ -67,8 +67,8 @@ BEGIN
         status BIT NOT NULL CONSTRAINT DF_mmt_quarter_status DEFAULT (1),
         created_by INT NULL,
         updated_by INT NULL,
-        created_at DATETIMEOFFSET NOT NULL,
-        updated_at DATETIMEOFFSET NOT NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
         CONSTRAINT PK_mmt_quarter PRIMARY KEY (quarter_id),
         CONSTRAINT UQ_mmt_quarter_name UNIQUE (quarter_name)
     );
@@ -77,7 +77,7 @@ END
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_quarter)
 BEGIN
     INSERT INTO dbo.mmt_quarter (quarter_name, sort_order, status, created_at, updated_at)
-    SELECT v.name, v.sort_order, 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
+    SELECT v.name, v.sort_order, 1, GETDATE(), GETDATE()
     FROM (VALUES
         (N'Q1', 1),
         (N'Q2', 2),
@@ -96,8 +96,8 @@ BEGIN
         status BIT NOT NULL CONSTRAINT DF_mmt_title_status DEFAULT (1),
         created_by INT NULL,
         updated_by INT NULL,
-        created_at DATETIMEOFFSET NOT NULL,
-        updated_at DATETIMEOFFSET NOT NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
         CONSTRAINT PK_mmt_title PRIMARY KEY (title_id),
         CONSTRAINT UQ_mmt_title_name UNIQUE (title_name)
     );
@@ -106,7 +106,7 @@ END
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_title)
 BEGIN
     INSERT INTO dbo.mmt_title (title_name, sort_order, status, created_at, updated_at)
-    SELECT v.name, v.sort_order, 1, SYSDATETIMEOFFSET(), SYSDATETIMEOFFSET()
+    SELECT v.name, v.sort_order, 1, GETDATE(), GETDATE()
     FROM (VALUES
         (N'Mr.', 1),
         (N'Mrs.', 2),
@@ -150,28 +150,39 @@ END
 
 IF OBJECT_ID(N'dbo.mmt_project_sub_stage', N'U') IS NULL
 BEGIN
+    -- sub_stage_id is not an identity: the ids 1-4 are fixed and saved on project rows
     CREATE TABLE dbo.mmt_project_sub_stage (
-        sub_stage_id   INT IDENTITY(1,1) NOT NULL,
+        sub_stage_id   INT               NOT NULL,
         stage_id       INT               NOT NULL,
-        sub_stage_name NVARCHAR(200)     NOT NULL,
+        sub_stage_name NVARCHAR(150)     NOT NULL,
         status         BIT               NOT NULL DEFAULT (1),
         created_by     INT               NULL,
         updated_by     INT               NULL,
-        created_date   DATETIMEOFFSET    NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
-        updated_date   DATETIMEOFFSET    NOT NULL DEFAULT (SYSDATETIMEOFFSET()),
+        created_date   DATETIME    NOT NULL DEFAULT (GETDATE()),
+        updated_date   DATETIME    NOT NULL DEFAULT (GETDATE()),
         CONSTRAINT PK_mmt_project_sub_stage PRIMARY KEY (sub_stage_id),
         CONSTRAINT FK_mmt_project_sub_stage_stage FOREIGN KEY (stage_id) REFERENCES dbo.mmt_project_stage (stage_id)
     );
 END
 IF NOT EXISTS (SELECT 1 FROM dbo.mmt_project_sub_stage)
 BEGIN
-    SET IDENTITY_INSERT dbo.mmt_project_sub_stage ON;
     INSERT INTO dbo.mmt_project_sub_stage (sub_stage_id, stage_id, sub_stage_name)
     VALUES (1, 1, N'Pre-feasibility Survey'),
            (2, 1, N'DPR Preparation'),
            (3, 2, N'Work Awarded / LOA Issued'),
            (4, 2, N'Award of Contract');
-    SET IDENTITY_INSERT dbo.mmt_project_sub_stage OFF;
+END
+
+-- The old sub-stage table mmt_project_substage (same ids) is replaced by
+-- mmt_project_sub_stage: point its foreign keys at the new table, then drop it
+IF OBJECT_ID(N'dbo.mmt_project_substage', N'U') IS NOT NULL
+BEGIN
+    DECLARE @dropFks NVARCHAR(MAX) = N'';
+    SELECT @dropFks += N'ALTER TABLE dbo.' + QUOTENAME(OBJECT_NAME(parent_object_id)) + N' DROP CONSTRAINT ' + QUOTENAME(name) + N';'
+    FROM sys.foreign_keys WHERE referenced_object_id = OBJECT_ID(N'dbo.mmt_project_substage');
+    EXEC sp_executesql @dropFks;
+    DROP TABLE dbo.mmt_project_substage;
+    PRINT 'Dropped table mmt_project_substage';
 END
 
 -- ── 4. Sub-stage text to id ──────────────────────
@@ -215,6 +226,17 @@ BEGIN
         ALTER TABLE dbo.tbl_project_file ADD CONSTRAINT FK_tbl_project_file_substage
             FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_sub_stage (sub_stage_id);';
 END
+
+-- Foreign keys that pointed at mmt_project_substage, dropped with it in step 3
+IF COL_LENGTH(N'dbo.tbl_project_substage', N'substage_id') IS NOT NULL
+   AND OBJECT_ID(N'dbo.FK_tbl_project_substage_substage', N'F') IS NULL
+    EXEC sp_executesql N'ALTER TABLE dbo.tbl_project_substage ADD CONSTRAINT FK_tbl_project_substage_substage
+        FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_sub_stage (sub_stage_id);';
+IF COL_LENGTH(N'dbo.tbl_project_file', N'substage_id') IS NOT NULL
+   AND OBJECT_ID(N'dbo.FK_tbl_project_file_substage', N'F') IS NULL
+    EXEC sp_executesql N'ALTER TABLE dbo.tbl_project_file ADD CONSTRAINT FK_tbl_project_file_substage
+        FOREIGN KEY (substage_id) REFERENCES dbo.mmt_project_sub_stage (sub_stage_id);';
+
 -- ── 5. Roles ─────────────────────────────────────────────────
 
 IF COL_LENGTH(N'dbo.mmt_user_role', N'sort_order') IS NULL

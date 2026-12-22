@@ -27,14 +27,14 @@ BEGIN
         user_id             INT            NOT NULL,
         refresh_token_hash  NVARCHAR(64)   NOT NULL,
         previous_token_hash NVARCHAR(64)   NULL,       -- accepted for a short grace after rotation
-        rotated_at          DATETIMEOFFSET NULL,
-        expires_at          DATETIMEOFFSET NOT NULL,
-        revoked_at          DATETIMEOFFSET NULL,
+        rotated_at          DATETIME NULL,
+        expires_at          DATETIME NOT NULL,
+        revoked_at          DATETIME NULL,
         revoked_reason      NVARCHAR(40)   NULL,       -- logout, idle_timeout, deactivated, ...
         ip_address          NVARCHAR(64)   NULL,
         user_agent          NVARCHAR(255)  NULL,
-        created_at          DATETIMEOFFSET NOT NULL,
-        updated_at          DATETIMEOFFSET NOT NULL,
+        created_at          DATETIME NOT NULL,
+        updated_at          DATETIME NOT NULL,
         CONSTRAINT PK_tbl_user_session PRIMARY KEY (id),
         CONSTRAINT FK_tbl_user_session_user FOREIGN KEY (user_id) REFERENCES dbo.tbl_user (user_id)
     );
@@ -49,10 +49,10 @@ BEGIN
         id         INT IDENTITY(1,1) NOT NULL,
         user_id    INT               NOT NULL,
         token_hash NVARCHAR(64)      NOT NULL,
-        expires_at DATETIMEOFFSET    NOT NULL,
-        used_at    DATETIMEOFFSET    NULL,
-        created_at DATETIMEOFFSET    NOT NULL,
-        updated_at DATETIMEOFFSET    NOT NULL,
+        expires_at DATETIME    NOT NULL,
+        used_at    DATETIME    NULL,
+        created_at DATETIME    NOT NULL,
+        updated_at DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_password_reset_token PRIMARY KEY (id),
         CONSTRAINT UQ_tbl_password_reset_token_token_hash UNIQUE (token_hash),
         CONSTRAINT FK_tbl_password_reset_token_user FOREIGN KEY (user_id) REFERENCES dbo.tbl_user (user_id)
@@ -78,8 +78,8 @@ BEGIN
         remarks                NVARCHAR(1000)    NULL,
         status                 NVARCHAR(20)      NOT NULL CONSTRAINT DF_tbl_project_status DEFAULT (N'Active'),   -- Active | Dropped
         updated_by             INT               NULL,
-        created_at             DATETIMEOFFSET    NOT NULL,
-        updated_at             DATETIMEOFFSET    NOT NULL,
+        created_at             DATETIME    NOT NULL,
+        updated_at             DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project PRIMARY KEY (id),
         CONSTRAINT UQ_tbl_project_project_code UNIQUE (project_code),
         CONSTRAINT FK_tbl_project_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
@@ -97,10 +97,10 @@ BEGIN
         reason           NVARCHAR(1000)    NOT NULL,
         status           NVARCHAR(20)      NOT NULL CONSTRAINT DF_tbl_project_drop_request_status DEFAULT (N'Pending'),   -- Pending | Approved | Rejected
         decided_by       INT               NULL,
-        decided_at       DATETIMEOFFSET    NULL,
+        decided_at       DATETIME    NULL,
         decision_remarks NVARCHAR(1000)    NULL,
-        created_at       DATETIMEOFFSET    NOT NULL,
-        updated_at       DATETIMEOFFSET    NOT NULL,
+        created_at       DATETIME    NOT NULL,
+        updated_at       DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_project_drop_request PRIMARY KEY (id),
         CONSTRAINT FK_tbl_project_drop_request_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
         CONSTRAINT FK_tbl_project_drop_request_requested_by FOREIGN KEY (requested_by) REFERENCES dbo.tbl_user (user_id),

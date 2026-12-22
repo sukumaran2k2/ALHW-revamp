@@ -17,38 +17,18 @@ const { ROLES } = require('../constants/roles')
 // Ids and names as the spec gives them
 
 const PROJECT_STAGES = [
-  {
-    stageId: 1,
-    stageName: 'Project Planning',
-    status: true,
-    projectStage: 'Under Detailed Study',
-  },
-  {
-    stageId: 2,
-    stageName: 'Under Tendering',
-    status: true,
-    projectStage: 'Under Tendering',
-  },
-  {
-    stageId: 3,
-    stageName: 'Under Implementation',
-    status: true,
-    projectStage: 'Under Implementation',
-  },
-  {
-    stageId: 4,
-    stageName: 'Completed',
-    status: true,
-    projectStage: 'Project Completed',
-  },
+  { id: 1, name: 'Project Planning', status: true },
+  { id: 2, name: 'Under Tendering', status: true },
+  { id: 3, name: 'Under Implementation', status: true },
+  { id: 4, name: 'Completed', status: true },
 ]
 
 
 const PROJECT_SUBSTAGES = [
-  { key: 'prefeasibility', name: 'Pre-feasibility Survey', stageId: 1, sortOrder: 1 },
-  { key: 'dpr', name: 'DPR Preparation', stageId: 1, sortOrder: 2, notApplicableLabel: 'DPR Not Applicable' },
-  { key: 'tendering', name: 'Under Tendering', stageId: 2, sortOrder: 1 },
-  { key: 'award', name: 'Award of Contract', stageId: 2, sortOrder: 2 },
+  { id: 1, key: 'prefeasibility', name: 'Pre-feasibility Survey', stageId: 1, sortOrder: 1 },
+  { id: 2, key: 'dpr', name: 'DPR Preparation', stageId: 1, sortOrder: 2, notApplicableLabel: 'DPR Not Applicable' },
+  { id: 3, key: 'tendering', name: 'Work Awarded / LOA Issued', stageId: 2, sortOrder: 1 },
+  { id: 4, key: 'award', name: 'Award of Contract', stageId: 2, sortOrder: 2 },
 ]
 
 const NAME_LISTS = [

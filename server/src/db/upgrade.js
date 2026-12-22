@@ -169,6 +169,125 @@ async function dropRemovedSchema(qi) {
   }
 }
 
+// mmt_project_substage was replaced by mmt_project_sub_stage (same ids 1-4).
+// Tables whose substage_id still points at the old table are pointed at the new
+// one, then the old table is dropped.
+const OLD_SUBSTAGE_TABLE = 'mmt_project_substage'
+const SUBSTAGE_FKS = [
+  ['tbl_project_substage', 'FK_tbl_project_substage_substage'],
+  ['tbl_project_date_revision', 'FK_tbl_project_date_revision_substage'],
+  ['tbl_project_file', 'FK_tbl_project_file_substage'],
+]
+
+async function foreignKeysTo(sequelize, table) {
+  const mssql = sequelize.getDialect() === 'mssql'
+  const [rows] = await sequelize.query(
+    mssql
+      ? `SELECT OBJECT_NAME(parent_object_id) AS tbl, name FROM sys.foreign_keys WHERE referenced_object_id = OBJECT_ID(:table)`
+      : `SELECT conrelid::regclass::text AS tbl, conname AS name FROM pg_constraint WHERE contype = 'f' AND confrelid = to_regclass(:table)`,
+    { replacements: { table } }
+  )
+  return rows
+}
+
+async function retireOldSubstageTable(sequelize, qi) {
+  if (!(await tableExists(qi, OLD_SUBSTAGE_TABLE))) return
+  if (!(await tableExists(qi, 'mmt_project_sub_stage'))) return
+
+  for (const { tbl, name } of await foreignKeysTo(sequelize, OLD_SUBSTAGE_TABLE)) {
+    await qi.removeConstraint(tbl, name)
+    console.log(`[db] dropped foreign key ${tbl}.${name} to ${OLD_SUBSTAGE_TABLE}`)
+  }
+  await qi.dropTable(OLD_SUBSTAGE_TABLE)
+  console.log(`[db] dropped table ${OLD_SUBSTAGE_TABLE}`)
+
+  const pointing = new Set((await foreignKeysTo(sequelize, 'mmt_project_sub_stage')).map((r) => r.tbl))
+  for (const [table, name] of SUBSTAGE_FKS) {
+    if (pointing.has(table) || !(await tableExists(qi, table))) continue
+    if (!(await qi.describeTable(table)).substage_id) continue
+    try {
+      await qi.addConstraint(table, {
+        type: 'foreign key',
+        name,
+        fields: ['substage_id'],
+        references: { table: 'mmt_project_sub_stage', field: 'sub_stage_id' },
+      })
+      console.log(`[db] ${table}.substage_id now references mmt_project_sub_stage`)
+    } catch (err) {
+      // A row whose sub-stage is not in mmt_project_sub_stage: leave the key off, keep starting
+      console.warn(`[db] could not add ${name}: ${err.message}`)
+    }
+  }
+}
+
+// Indexes replaced by another one in the models: [table, index]
+const REMOVED_INDEXES = [
+  // Expenditure is entered per month now, so several rows per quarter
+  ['tbl_project_expenditure', 'tbl_project_expenditure_project_year_quarter'],
+]
+
+async function dropRemovedIndexes(qi) {
+  for (const [table, index] of REMOVED_INDEXES) {
+    if (!(await tableExists(qi, table))) continue
+    if (!(await qi.showIndex(table)).some((i) => i.name === index)) continue
+    await qi.removeIndex(table, index)
+    console.log(`[db] dropped index ${index}`)
+  }
+}
+
+// SQL Server: date-time columns used to be DATETIMEOFFSET (UTC). They are now
+// DATETIME holding Indian time, as in the other portals: each value is moved to
+// +05:30 first, then the offset is dropped. A default is put back as GETDATE().
+async function convertToDatetime(sequelize) {
+  if (sequelize.getDialect() !== 'mssql') return
+  const offset = sequelize.options.timezone
+  const [columns] = await sequelize.query(
+    `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.IS_NULLABLE AS nullable
+     FROM INFORMATION_SCHEMA.COLUMNS c
+     JOIN sys.tables t ON t.name = c.TABLE_NAME AND SCHEMA_NAME(t.schema_id) = c.TABLE_SCHEMA
+     WHERE c.TABLE_SCHEMA = 'dbo' AND c.DATA_TYPE = 'datetimeoffset'
+     ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`
+  )
+  for (const { tbl, col, nullable } of columns) {
+    const table = quoteMssql(tbl)
+    const column = quoteMssql(col)
+    const [[{ indexed }]] = await sequelize.query(
+      `SELECT COUNT(*) AS indexed FROM sys.index_columns
+       WHERE object_id = OBJECT_ID(:tbl) AND COL_NAME(object_id, column_id) = :col`,
+      { replacements: { tbl, col } }
+    )
+    if (indexed) {
+      console.warn(`[db] ${tbl}.${col} is part of an index: left as DATETIMEOFFSET`)
+      continue
+    }
+
+    await sequelize.transaction(async (transaction) => {
+      const [defaults] = await sequelize.query(
+        `SELECT name FROM sys.default_constraints
+         WHERE parent_object_id = OBJECT_ID(:tbl) AND COL_NAME(parent_object_id, parent_column_id) = :col`,
+        { replacements: { tbl, col }, transaction }
+      )
+      for (const { name } of defaults) {
+        await sequelize.query(`ALTER TABLE ${table} DROP CONSTRAINT ${quoteMssql(name)}`, { transaction })
+      }
+      await sequelize.query(`UPDATE ${table} SET ${column} = SWITCHOFFSET(${column}, :offset) WHERE ${column} IS NOT NULL`, {
+        replacements: { offset },
+        transaction,
+      })
+      await sequelize.query(`ALTER TABLE ${table} ALTER COLUMN ${column} DATETIME ${nullable === 'YES' ? 'NULL' : 'NOT NULL'}`, {
+        transaction,
+      })
+      if (defaults.length) {
+        await sequelize.query(
+          `ALTER TABLE ${table} ADD CONSTRAINT ${quoteMssql(`DF_${tbl}_${col}`)} DEFAULT (GETDATE()) FOR ${column}`,
+          { transaction }
+        )
+      }
+    })
+    console.log(`[db] ${tbl}.${col}: DATETIMEOFFSET to DATETIME (${offset})`)
+  }
+}
+
 // Adds any model attribute that the existing table lacks
 async function addMissingColumns(qi, model) {
   const table = model.getTableName()
@@ -239,6 +358,9 @@ async function upgradeDatabase(sequelize, models) {
   await renameTables(sequelize, qi)
   await renameColumns(qi)
   await dropRemovedSchema(qi)
+  await retireOldSubstageTable(sequelize, qi)
+  await dropRemovedIndexes(qi)
+  await convertToDatetime(sequelize)
 
   if (await tableExists(qi, 'tbl_user')) {
     await dropRoleEnum(sequelize)

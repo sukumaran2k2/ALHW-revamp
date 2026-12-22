@@ -27,11 +27,11 @@ BEGIN
         phone               NVARCHAR(20)      NULL,
         active              BIT               NOT NULL CONSTRAINT DF_tbl_user_active DEFAULT (1),
         failed_login_count  INT               NOT NULL CONSTRAINT DF_tbl_user_failed_login_count DEFAULT (0),
-        locked_until        DATETIMEOFFSET    NULL,
-        last_login_at       DATETIMEOFFSET    NULL,
-        password_changed_at DATETIMEOFFSET    NULL,
-        created_at          DATETIMEOFFSET    NOT NULL,
-        updated_at          DATETIMEOFFSET    NOT NULL,
+        locked_until        DATETIME    NULL,
+        last_login_at       DATETIME    NULL,
+        password_changed_at DATETIME    NULL,
+        created_at          DATETIME    NOT NULL,
+        updated_at          DATETIME    NOT NULL,
         CONSTRAINT PK_tbl_user PRIMARY KEY (user_id),
         CONSTRAINT UQ_tbl_user_email UNIQUE (email)
     );
@@ -101,11 +101,11 @@ BEGIN
         ALTER TABLE dbo.tbl_user ADD failed_login_count INT NOT NULL
             CONSTRAINT DF_tbl_user_failed_login_count DEFAULT (0);
     IF COL_LENGTH(N'dbo.tbl_user', N'locked_until') IS NULL
-        ALTER TABLE dbo.tbl_user ADD locked_until DATETIMEOFFSET NULL;
+        ALTER TABLE dbo.tbl_user ADD locked_until DATETIME NULL;
     IF COL_LENGTH(N'dbo.tbl_user', N'last_login_at') IS NULL
-        ALTER TABLE dbo.tbl_user ADD last_login_at DATETIMEOFFSET NULL;
+        ALTER TABLE dbo.tbl_user ADD last_login_at DATETIME NULL;
     IF COL_LENGTH(N'dbo.tbl_user', N'password_changed_at') IS NULL
-        ALTER TABLE dbo.tbl_user ADD password_changed_at DATETIMEOFFSET NULL;
+        ALTER TABLE dbo.tbl_user ADD password_changed_at DATETIME NULL;
 END
 
 COMMIT TRANSACTION;

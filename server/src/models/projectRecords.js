@@ -111,14 +111,17 @@ const ProjectExpenditure = sequelize.define(
       allowNull: false,
     },
 
+    // Calendar year and month (1-12) of the expenditure; the controller always sets
+    // both. Nullable in the table so they can be added to one that already has rows.
     year: {
-      type: DataTypes.STRING(4),
-      allowNull: false,
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
 
     month: {
-      type: DataTypes.INTEGER,
-      allowNull: false,
+      type: DataTypes.TINYINT,
+      allowNull: true,
+      validate: { min: 1, max: 12 },
     },
 
     quarter: {

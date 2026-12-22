@@ -357,9 +357,7 @@ function cleanExpenditure(body = {}) {
 
   // April–December = starting year
   // January–March = ending year
-  const year = String(
-    month >= 4 ? startYear : endYear
-  )
+  const year = month >= 4 ? startYear : endYear
 
   return {
     amount,
