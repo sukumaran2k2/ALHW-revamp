@@ -94,8 +94,9 @@ const Project = sequelize.define(
     awardedCost: decimal('awardedCost', 12, 2),
     actualCompletionDate: optionalDate(),
     closureCost: decimal('closureCost', 12, 2),
+    // 1 = active, 0 = dropped (PROJECT_STATUS)
     status: {
-      type: DataTypes.STRING(20),
+      type: DataTypes.TINYINT,
       allowNull: false,
       defaultValue: PROJECT_STATUS.ACTIVE,
       validate: { isIn: [Object.values(PROJECT_STATUS)] },
