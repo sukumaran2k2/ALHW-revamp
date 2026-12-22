@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Loader2, Check } from 'lucide-react'
 import {
   deleteProjectFile,
@@ -24,6 +24,7 @@ import { withDropState } from '../lib/projectActive'
 
 function Workbench({ project, initialRecords, onSaved }) {
   const { stages } = useMasters()
+  const navigate = useNavigate()
   const currentKey = currentStageKey(project)
   const [activeKey, setActiveKey] = useState(currentKey)
   const [records, setRecords] = useState(initialRecords)
@@ -61,7 +62,8 @@ function Workbench({ project, initialRecords, onSaved }) {
 
   const saveProject = async (changes) => onSaved(await updateProject(project.id, changes))
 
-  // Saves the changes; the server decides the stage, and that stage is opened
+  // Saves the changes; the server decides the stage, and that stage is opened.
+  // Completing the project goes back to the Completed tab of the Project List.
   const [submitting, setSubmitting] = useState(false)
 
   const advance = async (stageKey, extra = {}) => {
@@ -76,6 +78,14 @@ function Workbench({ project, initialRecords, onSaved }) {
       })
 
       onSaved(saved)
+
+      if (currentStageKey(saved) === 'completion') {
+        navigate('/projects?stage=completion', {
+          state: { notice: { type: 'success', text: `Project ${saved.projectCode} has been completed.` } },
+        })
+        return
+      }
+
       setActiveKey(stageKey)
     } catch (error) {
       console.error('Stage transition failed:', error)
