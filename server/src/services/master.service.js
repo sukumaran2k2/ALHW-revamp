@@ -28,7 +28,7 @@ const findStageById = (id) => MmtProjectStage.findOne({ where: { id, status: tru
 // The sub-stages with their stage, in order
 // The sub-stages, in order (stageId is already a column, so no join is needed)
 const activeSubstages = () =>
-  MmtProjectSubstage.findAll({ where: { status: true }, order: [['stageId', 'ASC'], ['id', 'ASC']] })
+  MmtProjectSubstage.findAll({ where: { status: true }, order: [['stageId', 'ASC'], ['sortOrder', 'ASC'], ['id', 'ASC']] })
 
 async function activeRoleNames() {
   const rows = await MmtUserRole.findAll({ where: { status: true }, attributes: ['name'], order: [['sortOrder', 'ASC'], ['name', 'ASC']] })

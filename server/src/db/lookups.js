@@ -27,8 +27,15 @@ const PROJECT_STAGES = [
 const PROJECT_SUBSTAGES = [
   { id: 1, key: 'prefeasibility', name: 'Pre-feasibility Survey', stageId: 1, sortOrder: 1 },
   { id: 2, key: 'dpr', name: 'DPR Preparation', stageId: 1, sortOrder: 2, notApplicableLabel: 'DPR Not Applicable' },
-  { id: 3, key: 'tendering', name: 'Work Awarded / LOA Issued', stageId: 2, sortOrder: 1 },
-  { id: 4, key: 'award', name: 'Award of Contract', stageId: 2, sortOrder: 2 },
+  { id: 5, name: 'Tech. Sanction obtained', stageId: 2, sortOrder: 1 },
+  { id: 6, name: 'Tender Document approved', stageId: 2, sortOrder: 2, notApplicableLabel: 'Not Applicable' },
+  { id: 7, name: 'Tender Notice Issued', stageId: 2, sortOrder: 3, notApplicableLabel: 'Not Applicable' },
+  { id: 8, name: 'Technical Evaluation completed', stageId: 2, sortOrder: 4, notApplicableLabel: 'Not Applicable' },
+  { id: 9, name: 'Financial Evaluation completed', stageId: 2, sortOrder: 5, notApplicableLabel: 'Not Applicable' },
+  { id: 10, name: 'Sanction of Competent Authority obtained for Award', stageId: 2, sortOrder: 6, notApplicableLabel: 'Not Applicable' },
+  { id: 3, key: 'tendering', name: 'Work Awarded / LOA Issued', stageId: 2, sortOrder: 7 },
+  { id: 4, key: 'award', name: 'Award of Contract', stageId: 2, sortOrder: 8 },
+  { id: 11, name: 'Contract Agreement Signed', stageId: 2, sortOrder: 9 },
 ]
 
 const NAME_LISTS = [

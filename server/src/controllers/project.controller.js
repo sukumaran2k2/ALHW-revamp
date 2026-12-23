@@ -41,6 +41,7 @@ const NUMBER_FIELDS = {
   // financialProgress: ['Financial Progress', { min: 0, max: 100 }],
   latitude: ['Latitude', { min: -90, max: 90 }],
   longitude: ['Longitude', { min: -180, max: 180 }],
+  techSanctionCost: ['Tech. Sanction Cost', { min: 0 }],
   awardedCost: ['Awarded Cost', { min: 0 }],
   closureCost: ['Closure Cost', { min: 0 }],
 }

@@ -60,7 +60,7 @@ const MmtTitle = defineMaster('MmtTitle', 'mmt_title', 'title')
 const MmtProjectSubstage = sequelize.define(
   'MmtProjectSubstage',
   {
-    // Not an identity column: the ids are fixed (1-4) and saved on project rows
+    // Not an identity column: the ids are fixed and saved on project rows
     id: {
       type: DataTypes.INTEGER,
       primaryKey: true,
@@ -76,6 +76,19 @@ const MmtProjectSubstage = sequelize.define(
       type: DataTypes.STRING(150),
       allowNull: false,
       field: 'sub_stage_name',
+    },
+    // Order of the rows within their stage
+    sortOrder: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+      field: 'sort_order',
+    },
+    // Text of the "Not Applicable" checkbox; empty = the sub-stage has none
+    notApplicableLabel: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+      field: 'not_applicable_label',
     },
     status: {
       type: DataTypes.BOOLEAN,

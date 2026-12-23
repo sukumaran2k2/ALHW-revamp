@@ -255,37 +255,44 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const tenderingRows = substagesOf(substages, stages, 'tendering')
   const nextStage = 'Under Implementation'
   const table = useSubstages(tenderingRows, props)
+  const [techSanctionCost, setTechSanctionCost] = useState(project.techSanctionCost ?? '')
   const [awardedCost, setAwardedCost] = useState(project.awardedCost ?? '')
   const s = useStageStatus()
-  const canAdvance = allDone(tenderingRows, table.value) && Number(awardedCost) > 0
+  const canAdvance =
+    allDone(tenderingRows, table.value) && Number(techSanctionCost) > 0 && Number(awardedCost) > 0
 
   const save = async () => {
     await table.save()
-    await saveProject({ awardedCost })
+    await saveProject({ techSanctionCost, awardedCost })
   }
 
-  // The Award of Contract row also takes the awarded cost
-  const rows = tenderingRows.map((r) =>
-    r.name === 'Award of Contract'
-      ? {
-          ...r,
-          extra: () => (
-            <label className="mt-2 block text-[11px] font-semibold text-ink-dim">
-              Awarded Cost (₹ Cr) <span className="text-red-500">*</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={awardedCost}
-                onChange={(e) => setAwardedCost(e.target.value)}
-                disabled={disabled}
-                className={`${wbCellInput} mt-1 max-w-[200px]`}
-              />
-            </label>
-          ),
-        }
-      : r
-  )
+  // These rows also take a cost
+  const costInputs = {
+    'Tech. Sanction obtained': { label: 'Tech. Sanction Cost (₹ Cr)', value: techSanctionCost, onChange: setTechSanctionCost },
+    'Award of Contract': { label: 'Awarded Cost (₹ Cr)', value: awardedCost, onChange: setAwardedCost },
+  }
+
+  const rows = tenderingRows.map((r) => {
+    const cost = costInputs[r.name]
+    if (!cost) return r
+    return {
+      ...r,
+      extra: () => (
+        <label className="mt-2 block text-[11px] font-semibold text-ink-dim">
+          {cost.label} <span className="text-red-500">*</span>
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={cost.value}
+            onChange={(e) => cost.onChange(e.target.value)}
+            disabled={disabled}
+            className={`${wbCellInput} mt-1 max-w-[200px]`}
+          />
+        </label>
+      ),
+    }
+  })
 
   return (
     <div className="space-y-5">
@@ -298,12 +305,12 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
         busy={s.busy}
         canAdvance={canAdvance}
         advanceLabel={`Submit & move to ${nextStage}`}
-        advanceHint="Enter the actual end dates and the awarded cost to move to implementation."
+        advanceHint="Enter the actual start and end dates of every applicable sub-stage, the tech. sanction cost and the awarded cost to move to implementation."
         onSave={() => s.run(save, 'Tendering details saved.')}
         onAdvance={() =>
           s.run(async () => {
             await table.save()
-            await onAdvance('implementation', { awardedCost })
+            await onAdvance('implementation', { techSanctionCost, awardedCost })
           }, `Moved to ${nextStage}.`)
         }
       />

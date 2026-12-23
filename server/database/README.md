@@ -28,9 +28,10 @@ Run them in this order:
 | `08_planned_date_revisions.sql` | Creates `tbl_project_date_revision`, the history of the planned dates revised on the Project Planning and Under Tendering screens. `tbl_project_substage` holds the latest dates. Adds back its sub-stage foreign key if it was lost when `mmt_project_substage` was dropped. |
 | `09_datetime_columns.sql` | Changes every `DATETIMEOFFSET` column to `DATETIME` holding Indian time (+05:30), as in the other portals: moves each value to +05:30 first, so no time shifts, and puts defaults back as `GETDATE()`. Changes nothing on a database that has no `DATETIMEOFFSET` columns. Back up first. |
 | `10_project_status.sql` | Changes `tbl_project.status` from text (`Active` / `Dropped`) to `TINYINT`: 1 = active, 0 = dropped, default 1. Stops without changing anything if a value is neither. Changes nothing once the column is a number. `tbl_project_drop_request.status` stays text. Back up first. |
+| `11_tendering_substages.sql` | Adds `sort_order` and `not_applicable_label` to `mmt_project_sub_stage` and `tech_sanction_cost` to `tbl_project`, then adds the new Under Tendering sub-stages (Tech. Sanction obtained to Contract Agreement Signed). Existing sub-stage ids do not change. |
 
 ```bash
-for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records 06_spec_columns 07_lists_from_database 08_planned_date_revisions 09_datetime_columns 10_project_status; do
+for f in 00_rename_tables 01_users 02_auth_and_projects 03_seed_projects 04_master_tables 05_project_records 06_spec_columns 07_lists_from_database 08_planned_date_revisions 09_datetime_columns 10_project_status 11_tendering_substages; do
   sqlcmd -S <host>,1433 -U <user> -d <database> -C -b -i database/sqlserver/$f.sql || break
 done
 ```

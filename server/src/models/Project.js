@@ -82,6 +82,7 @@ const Project = sequelize.define(
     expectedEndDate: optionalDate(),
 
     // Tendering / award and completion (rupees crore)
+    techSanctionCost: decimal('techSanctionCost', 12, 2),
     awardedCost: decimal('awardedCost', 12, 2),
     actualCompletionDate: optionalDate(),
     closureCost: decimal('closureCost', 12, 2),

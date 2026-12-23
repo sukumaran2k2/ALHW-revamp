@@ -65,6 +65,10 @@ async function updateCurrentStage(projectId, userId, transaction, targetStageId)
       throw badRequest('Complete all Tendering actual dates before submitting')
     }
 
+    if (!(Number(project.techSanctionCost) > 0)) {
+      throw badRequest('Enter Tech. Sanction Cost before moving to Implementation')
+    }
+
     if (!(Number(project.awardedCost) > 0)) {
       throw badRequest('Enter Awarded Cost before moving to Implementation')
     }
