@@ -161,7 +161,7 @@ exports.exportProjects = async (req, res) => {
     attributes: [
       'id', 'name', 'referenceNumber', 'cost', 'expectedStartDate', 'expectedEndDate',
       'criticality', 'brief', 'fundingCategory', 'plan', 'division',
-      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost',
+      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost','awardedCost',
     ],
     order: [['id', 'ASC']],
   })
@@ -185,7 +185,28 @@ exports.exportProjects = async (req, res) => {
     }
   }
 
-  res.json(projects.map((p) => ({ ...p.get({ plain: true }), substages: byProject[p.id] ?? {} })))
+    const [spent] = await Project.sequelize.query(`
+    SELECT project_id, SUM(amount) AS total
+    FROM tbl_project_expenditure
+    GROUP BY project_id
+  `)
+  const spentByProject = new Map(spent.map((s) => [s.project_id, Number(s.total)]))
+
+   res.json(
+    projects.map((p) => {
+      const data = p.get({ plain: true })
+      const spentTotal = spentByProject.get(p.id) ?? null
+      const awarded = Number(data.awardedCost)
+
+      return {
+        ...data,
+        substages: byProject[p.id] ?? {},
+        expenditureTillDate: spentTotal,
+        // No awarded cost means there is nothing to divide by
+        physicalProgress: awarded > 0 ? Math.round(((spentTotal ?? 0) / awarded) * 10000) / 100 : null,
+      }
+    })
+  )
 }
 
 exports.getProject = async (req, res) => {
