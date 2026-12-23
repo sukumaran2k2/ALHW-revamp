@@ -58,18 +58,9 @@ const Project = sequelize.define(
       allowNull: false,
       defaultValue: 'Not Available',
     },
-    location: {
-      type: DataTypes.STRING(150),
-      allowNull: true,
-    },
     physicalProgress: percent('physical_progress'),
     financialProgress: percent('financial_progress'),
-    targetCompletionDate: {
-      type: DataTypes.DATEONLY,
-      allowNull: true,
-      field: 'target_completion_date',
-    },
-    remarks: {
+      remarks: {
       type: DataTypes.STRING(1000),
       allowNull: true,
     },
