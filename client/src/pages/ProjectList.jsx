@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ChevronDown, Edit2, Eye, FileSearch, Gavel, HardHat, RotateCcw, SlidersHorizontal, Ban } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, Edit2, Eye, FileSearch, Gavel, HardHat, RotateCcw, SlidersHorizontal, Ban } from 'lucide-react'
 import { RaiseDropModal, ReviewDropModal } from '../components/DropModals'
 import DataTable from '../components/DataTable'
 import { Alert, PageTitle, StatusBadge } from '../components/ui'
 import { canDecideDropRequest, canRaiseDropRequest } from '../constants/roles'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useProjectStore } from '../stores/useProjectStore'
-import { listDropRequests } from '../api/projects'
+import { listDropRequests, listProjectsForExport  } from '../api/projects'
 import { formatCrore } from '../lib/projectStatus'
 import { isDropped } from '../lib/projectActive'
 import { stageTabs, tabForKey, toListRow } from '../lib/projectStages'
 import { useMasters } from '../stores/useMasterStore'
 import { formatDate } from '../lib/format'
 import { inputCls } from '../components/styles'
+import * as XLSX from 'xlsx'
 
 const TAB_ICONS = {
   planning: FileSearch,
@@ -357,7 +358,63 @@ function StageTabs({ tabs, active, counts, onChange }) {
     </div>
   )
 }
+// ── Export all ─────────────────────────────────────────────────
 
+// ── Export all ─────────────────────────────────────────────────
+
+// ── Export all ─────────────────────────────────────────────────
+
+const toNumber = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
+const toDate = (v) => (v ? String(v).slice(0, 10) : '')
+
+// [column heading, width, value]
+const EXPORT_COLUMNS = [
+  ['Project Name', 60, (p) => p.name],
+  ['Project Reference Number', 28, (p) => p.referenceNumber],
+  ['Project Cost (₹ Cr)', 20, (p) => toNumber(p.cost)],
+  ['Expected Start Date', 20, (p) => toDate(p.expectedStartDate)],
+  ['Expected End Date', 20, (p) => toDate(p.expectedEndDate)],
+  ['Criticality', 14, (p) => p.criticality],
+  ['Project Brief', 80, (p) => p.brief],
+  ['Funding Agency Category', 26, (p) => p.fundingCategory],
+  ['Plan', 20, (p) => p.plan],
+  ['Division', 20, (p) => p.division],
+  ['Department', 24, (p) => p.department],
+  ['Island Group', 20, (p) => p.islandGroup],
+  ['Island', 20, (p) => p.island],
+  ['Latitude', 14, (p) => toNumber(p.latitude)],
+  ['Longitude', 14, (p) => toNumber(p.longitude)],
+  ['Actual Completion Date', 24, (p) => toDate(p.actualCompletionDate)],
+  ['Closure Cost (₹ Cr)', 20, (p) => toNumber(p.closureCost)],
+]
+
+
+
+function exportAllProjects(projects) {
+  // Two columns for every sub-stage found in the data
+  const ids = [...new Set(projects.flatMap((p) => Object.keys(p.substages ?? {})))].sort((a, b) => a - b)
+
+  const columns = [
+    ...EXPORT_COLUMNS,
+    ...ids.flatMap((id) => {
+            const name = projects.find((p) => p.substages?.[id]?.name)?.substages[id].name ?? `Substage ${id}`
+      return [
+        [`${name} - Actual Start`, 30, (p) => toDate(p.substages?.[id]?.start)],
+        [`${name} - Actual End`, 30, (p) => toDate(p.substages?.[id]?.end)],
+      ]
+    }),
+  ]
+
+  const header = columns.map(([label]) => label)
+  const body = projects.map((p) => columns.map(([, , value]) => value(p) ?? ''))
+
+  const sheet = XLSX.utils.aoa_to_sheet([header, ...body])
+  sheet['!cols'] = columns.map((c) => ({ wch: c[1] }))
+
+  const book = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(book, sheet, 'All Projects')
+  XLSX.writeFile(book, `all-projects-${new Date().toLocaleDateString('en-CA')}.xlsx`)
+}
 // ── Page ───────────────────────────────────────────────────────
 
 export default function ProjectList() {
@@ -441,6 +498,18 @@ export default function ProjectList() {
     setDropVersion((v) => v + 1)
     fetchProjects({ force: true })
   }
+    const [exporting, setExporting] = useState(false)
+
+    const handleExport = async () => {
+    setExporting(true)
+    try {
+      exportAllProjects(await listProjectsForExport())
+    } catch (e) {
+      setDropNotice({ type: 'error', text: `Could not export projects: ${e.message}` })
+    } finally {
+      setExporting(false)
+    }
+    }
 
   const filterSlot = (
     <div className="flex items-center gap-2">
@@ -449,23 +518,15 @@ export default function ProjectList() {
         onClick={() => setFiltersOpen((v) => !v)}
         aria-expanded={filtersOpen}
         aria-controls="project-filters"
-        className={`flex h-8 items-center gap-1.5 rounded border px-3 text-xs font-medium transition-colors ${
-          filtersOpen || filterCount
-            ? 'border-seal/40 bg-seal/5 text-seal'
-            : 'border-ink/12 bg-ivory text-ink-dim hover:border-seal/30 hover:bg-seal/5 hover:text-seal'
-        }`}
+        className="flex h-8 items-center gap-1.5 rounded border border-ink/12 bg-ivory px-3 text-xs font-medium text-ink-dim hover:text-seal"
       >
         <SlidersHorizontal size={13} strokeWidth={1.8} aria-hidden="true" />
         Filter
         {filterCount > 0 && <span className="rounded-full bg-seal px-1.5 text-[10px] font-semibold text-cream">{filterCount}</span>}
-        <ChevronDown size={11} strokeWidth={1.8} className={`opacity-50 transition-transform ${filtersOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown size={11} className={filtersOpen ? 'rotate-180' : ''} aria-hidden="true" />
       </button>
       {filterCount > 0 && (
-        <button
-          type="button"
-          onClick={resetFilters}
-          className="flex h-8 items-center gap-1 rounded border border-ink/12 bg-ivory px-2.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-500/5"
-        >
+        <button type="button" onClick={resetFilters} className="flex h-8 items-center gap-1 rounded border border-ink/12 bg-ivory px-2.5 text-xs font-medium text-red-600">
           <RotateCcw size={12} aria-hidden="true" />
           Reset
         </button>
@@ -475,7 +536,18 @@ export default function ProjectList() {
 
   return (
     <section className="p-3 sm:p-5 lg:p-6">
-      <PageTitle title="Project List" subtitle="Central Plan Works - All projects under ALHW" />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+  <PageTitle title="Project List" subtitle="Central Plan Works - All projects under ALHW" />
+  <button
+  type="button"
+  onClick={handleExport}
+  disabled={exporting}
+  className="ml-auto flex h-9 items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 shadow-sm hover:bg-emerald-100 disabled:opacity-50"
+>
+  <Download size={15} strokeWidth={1.8} aria-hidden="true" />
+  {exporting ? 'Exporting…' : 'Export All Data'}
+</button>
+</div>
       <div className="rounded-xl border border-ink/10 bg-ivory p-3 shadow-sm sm:p-5">
         {mastersReady && <StageTabs tabs={tabs} active={activeTab} counts={counts} onChange={changeTab} />}
         <Alert type={notice?.type} className="mb-3">

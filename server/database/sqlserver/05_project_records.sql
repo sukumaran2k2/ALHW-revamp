@@ -203,26 +203,26 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.tbl_p
     EXEC sp_executesql N'CREATE UNIQUE INDEX tbl_project_expenditure_project_year_month ON dbo.tbl_project_expenditure (project_id, financial_year, month);';
 
 -- Actual Outcomes: expected and achieved values of a measurable outcome
-IF OBJECT_ID(N'dbo.tbl_project_outcome', N'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.tbl_project_outcome (
-        id             INT IDENTITY(1,1) NOT NULL,
-        project_id     INT               NOT NULL,
-        outcome_type   NVARCHAR(200)     NOT NULL,
-        year           INT               NOT NULL,
-        unit           NVARCHAR(50)      NOT NULL,
-        expected_value DECIMAL(18,2)     NOT NULL,
-        actual_value   DECIMAL(18,2)     NULL,
-        updated_by     INT               NULL,
-        created_at     DATETIME    NOT NULL,
-        updated_at     DATETIME    NOT NULL,
-        CONSTRAINT PK_tbl_project_outcome PRIMARY KEY (id),
-        CONSTRAINT FK_tbl_project_outcome_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_outcome_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
-    );
-    CREATE INDEX tbl_project_outcome_project_id ON dbo.tbl_project_outcome (project_id);
-    PRINT 'Created table tbl_project_outcome';
-END
+-- IF OBJECT_ID(N'dbo.tbl_project_outcome', N'U') IS NULL
+-- BEGIN
+--     CREATE TABLE dbo.tbl_project_outcome (
+--         id             INT IDENTITY(1,1) NOT NULL,
+--         project_id     INT               NOT NULL,
+--         outcome_type   NVARCHAR(200)     NOT NULL,
+--         year           INT               NOT NULL,
+--         unit           NVARCHAR(50)      NOT NULL,
+--         expected_value DECIMAL(18,2)     NOT NULL,
+--         actual_value   DECIMAL(18,2)     NULL,
+--         updated_by     INT               NULL,
+--         created_at     DATETIME    NOT NULL,
+--         updated_at     DATETIME    NOT NULL,
+--         CONSTRAINT PK_tbl_project_outcome PRIMARY KEY (id),
+--         CONSTRAINT FK_tbl_project_outcome_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
+--         CONSTRAINT FK_tbl_project_outcome_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
+--     );
+--     CREATE INDEX tbl_project_outcome_project_id ON dbo.tbl_project_outcome (project_id);
+--     PRINT 'Created table tbl_project_outcome';
+-- END
 
 -- Uploaded files. category: document | image | substage | completion_certificate.
 -- stored_name is the file's path under the server's UPLOAD_DIR.

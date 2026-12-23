@@ -12,6 +12,7 @@ const { ROLES, DROP_DECIDER_ROLES } = require('../constants/roles')
 const router = express.Router()
 
 router.get('/', projects.listProjects)
+router.get('/export', projects.exportProjects)
 router.post('/', requireRole(ROLES.NODAL_OFFICER), projects.createProject)
 router.get('/drop-requests', projects.listDropRequests)
 router.post(

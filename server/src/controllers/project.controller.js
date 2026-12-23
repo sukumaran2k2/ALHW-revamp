@@ -155,6 +155,39 @@ exports.listProjects = async (req, res) => {
   res.json(projects.map(toResponse))
 }
 
+// Every project from every stage, dropped ones included
+exports.exportProjects = async (req, res) => {
+  const projects = await Project.findAll({
+    attributes: [
+      'id', 'name', 'referenceNumber', 'cost', 'expectedStartDate', 'expectedEndDate',
+      'criticality', 'brief', 'fundingCategory', 'plan', 'division',
+      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost',
+    ],
+    order: [['id', 'ASC']],
+  })
+
+   const [dates] = await Project.sequelize.query(`
+    SELECT ps.project_id, ps.substage_id, ss.sub_stage_name,
+           MIN(ps.actual_start) AS actual_start,
+           MAX(ps.actual_end) AS actual_end
+    FROM tbl_project_substage ps
+    LEFT JOIN mmt_project_sub_stage ss ON ss.sub_stage_id = ps.substage_id
+    GROUP BY ps.project_id, ps.substage_id, ss.sub_stage_name
+  `)
+
+  const byProject = {}
+  for (const d of dates) {
+    byProject[d.project_id] ??= {}
+    byProject[d.project_id][d.substage_id] = {
+      name: d.sub_stage_name ?? `Substage ${d.substage_id}`,
+      start: d.actual_start,
+      end: d.actual_end,
+    }
+  }
+
+  res.json(projects.map((p) => ({ ...p.get({ plain: true }), substages: byProject[p.id] ?? {} })))
+}
+
 exports.getProject = async (req, res) => {
   res.json(toResponse(await findProject(req.params.id)))
 }

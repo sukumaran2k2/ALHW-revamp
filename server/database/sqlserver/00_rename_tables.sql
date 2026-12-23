@@ -29,7 +29,7 @@ INSERT INTO @renames (old_name, new_name) VALUES
     (N'project_substage_revisions', N'tbl_project_substage_revision'),
     (N'project_activities',         N'tbl_project_activity'),
     (N'project_expenditures',       N'tbl_project_expenditure'),
-    (N'project_outcomes',           N'tbl_project_outcome'),
+    -- (N'project_outcomes',           N'tbl_project_outcome'),
     (N'project_files',              N'tbl_project_file');
 
 DECLARE @old SYSNAME, @new SYSNAME, @index SYSNAME, @target NVARCHAR(600), @renamed SYSNAME;
