@@ -154,6 +154,31 @@ export function Modal({ title, subtitle, onClose, footer, size = 'max-w-lg', chi
   )
 }
 
+// ── Confirm dialog (in place of window.confirm) ───────────────
+
+// A destructive action to confirm. Focus starts on Cancel, so Enter does not delete.
+export function ConfirmDialog({ title, subtitle, confirmLabel = 'Delete', onConfirm, onClose, children }) {
+  return (
+    <Modal
+      title={title}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        <>
+          <WbButton variant="secondary" onClick={onClose} autoFocus>
+            Cancel
+          </WbButton>
+          <WbButton variant="danger" onClick={onConfirm}>
+            <Trash2 size={13} aria-hidden="true" /> {confirmLabel}
+          </WbButton>
+        </>
+      }
+    >
+      {children}
+    </Modal>
+  )
+}
+
 // ── Simple table (stage tables, modal history) ────────────────
 
 export function WbTable({ columns, rows, empty = 'No records yet.', rowKey = (r, i) => r.id ?? i }) {

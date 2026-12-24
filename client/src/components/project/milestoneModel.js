@@ -9,8 +9,7 @@
 //   - a milestone cannot go below the total of its stages
 // A milestone with stages takes its dates from them; one without stages
 // carries its own dates.
-
-import { SAMPLE_SCHEDULE } from './milestoneSample'
+// A new project starts with no milestones: users build the schedule themselves.
 
 export const FULL = 10000 // 100 % in hundredths
 export const NAME_MAX = 1000
@@ -172,6 +171,8 @@ export function scheduleReducer(milestones, action) {
       }))
     case 'removeStage':
       return mapMilestone(action.milestoneId, (m) => ({ ...m, stages: m.stages.filter((s) => s.id !== action.id) }))
+    case 'replaceAll':
+      return action.milestones
     default:
       throw new Error(`Unknown schedule action: ${action.type}`)
   }
@@ -179,9 +180,8 @@ export function scheduleReducer(milestones, action) {
 
 // ── Browser storage (until the schedule lives in the database) ──
 
-const storageKey = (projectId) => `alhw:milestones:${projectId ?? 'new'}`
-// Dates-only store of the first preview: carried over once when present
-const legacyKey = (projectId) => `alhw:milestone-dates:${projectId ?? 'new'}`
+// Not the key of the earlier previews, which were seeded with sample data
+const storageKey = (projectId) => `alhw:milestone-schedule:${projectId ?? 'new'}`
 
 const cleanItem = (o, prefix) => ({
   id: typeof o?.id === 'string' && o.id ? o.id : newId(prefix),
@@ -190,26 +190,16 @@ const cleanItem = (o, prefix) => ({
   ...pickDates(o),
 })
 
-const readJson = (key) => {
-  try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
-}
-
+// The project's saved schedule, or an empty one
 export function loadSchedule(projectId) {
-  const saved = readJson(storageKey(projectId))
-  if (Array.isArray(saved)) {
-    return saved.map((m) => ({ ...cleanItem(m, 'm'), stages: (Array.isArray(m?.stages) ? m.stages : []).map((s) => cleanItem(s, 's')) }))
+  let saved = null
+  try {
+    saved = JSON.parse(localStorage.getItem(storageKey(projectId)))
+  } catch {
+    /* unreadable: start empty */
   }
-  const dates = readJson(legacyKey(projectId))
-  const legacy = dates && typeof dates === 'object' && !Array.isArray(dates) ? dates : {}
-  return SAMPLE_SCHEDULE.map((m) => ({
-    ...m,
-    ...(legacy[m.id] ? pickDates(legacy[m.id]) : {}),
-    stages: m.stages.map((s) => ({ ...s, ...(legacy[s.id] ? pickDates(legacy[s.id]) : {}) })),
-  }))
+  if (!Array.isArray(saved)) return []
+  return saved.map((m) => ({ ...cleanItem(m, 'm'), stages: (Array.isArray(m?.stages) ? m.stages : []).map((s) => cleanItem(s, 's')) }))
 }
 
 export function saveSchedule(projectId, milestones) {
