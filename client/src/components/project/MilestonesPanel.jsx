@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,45 +9,48 @@ import {
   Clock,
   Flag,
   Layers,
+  ListPlus,
   ListTree,
   Pencil,
+  Plus,
   Target,
+  Trash2,
 } from 'lucide-react'
 import { formatDate } from '../../lib/format'
 import { todayIso } from '../../lib/projectWorkflow'
-import { Modal, SectionHeader, WbButton, WbField, wbInput } from './workbenchUi'
-import { MILESTONE_SCHEDULE, SAMPLE_ENTRIES } from './milestoneSample'
+import { SectionHeader, WbButton } from './workbenchUi'
+import MilestoneItemModal from './MilestoneItemModal'
+import {
+  DATE_KEYS,
+  canAdd,
+  daysBetween,
+  fromHundredths,
+  loadSchedule,
+  milestoneRange,
+  near,
+  num,
+  pct,
+  rollUp,
+  saveSchedule,
+  scheduleReducer,
+  stageRange,
+  statusOf,
+} from './milestoneModel'
 
 // Milestones of a project in two levels, after the contract's Schedule-H
 // ("Contract Price Weightages"):
 //   Milestone (Item)            - weightage in % of the contract price
 //     Stage for Payment (sub)   - its own % weightage, target and actual
 //                                 start / end dates
-// The schedule (names and weightages) is fixed, the same for every project;
-// users enter only each stage's dates. A stage carries a status, not a
+// Users add, rename, re-weight and remove milestones and stages; the
+// weightage rules live in milestoneModel.js. A stage carries a status, not a
 // percentage: Completed (actual end), In progress (actual start, no actual
 // end), Delayed (not finished and past its target end) or Not started.
 // A milestone's progress is the weightage of its completed stages over the
 // weightage of all its stages; the project's physical progress is the
 // average of its milestones' progress (milestones can run in parallel).
 //
-// UI only for now: entries kept in this browser (localStorage), not in the database.
-
-const storageKey = (projectId) => `alhw:milestone-dates:${projectId ?? 'new'}`
-const BLANK = { targetStart: '', targetEnd: '', actualStart: '', actualEnd: '' }
-
-const num = (v) => {
-  if (v === null || v === undefined || v === '') return null
-  const n = Number(v)
-  return Number.isFinite(n) ? n : null
-}
-const pct = (v) => (v === null || v === undefined ? '-' : `${Number(v).toFixed(2)}`)
-const DAY = 86400000
-const toTime = (iso) => new Date(`${iso}T00:00:00`).getTime()
-const daysBetween = (a, b) => Math.round((toTime(b) - toTime(a)) / DAY)
-const minDate = (list) => list.filter(Boolean).sort()[0] ?? ''
-const maxDate = (list) => list.filter(Boolean).sort().at(-1) ?? ''
-const near = (a, b) => Math.abs(a - b) < 0.005
+// UI only for now: the schedule is kept in this browser (localStorage), not in the database.
 
 // ── Status ────────────────────────────────────────────────────
 
@@ -65,44 +68,6 @@ const FILTERS = [
   { key: 'completed', label: 'Completed', match: (s) => s === 'completed' },
   { key: 'notStarted', label: 'Not started', match: (s) => s === 'notStarted' },
 ]
-
-// { key, delay } from the dates as of today; delay in days past the target end
-function statusOf({ targetEnd, actualStart, actualEnd }, today) {
-  if (actualEnd) return { key: 'completed', delay: 0 }
-  if (targetEnd && today > targetEnd) return { key: 'delayed', delay: daysBetween(targetEnd, today) }
-  if (actualStart) return { key: 'progress', delay: 0 }
-  return { key: 'notStarted', delay: 0 }
-}
-
-// Dates, status and progress of a milestone, from its stages when it has any.
-// Progress counts only completed stages: their weightage over all its stages'.
-function rollUp(m, today) {
-  const stages = m.stages ?? []
-  if (!stages.length) {
-    const status = statusOf(m, today)
-    const weight = num(m.weightage) ?? 0
-    const done = status.key === 'completed'
-    return { ...m, status, stageWeight: weight, earned: done ? weight : 0, progress: done ? 100 : 0, doneCount: done ? 1 : 0 }
-  }
-  const stageWeight = stages.reduce((s, x) => s + (num(x.weightage) ?? 0), 0)
-  const done = stages.filter((x) => x.status.key === 'completed')
-  const earned = done.reduce((s, x) => s + (num(x.weightage) ?? 0), 0)
-  const r = {
-    ...m,
-    stageWeight,
-    earned,
-    doneCount: done.length,
-    progress: stageWeight > 0 ? (earned / stageWeight) * 100 : 0,
-    targetStart: minDate(stages.map((x) => x.targetStart)),
-    targetEnd: maxDate(stages.map((x) => x.targetEnd)),
-    actualStart: minDate(stages.map((x) => x.actualStart)),
-    actualEnd: done.length === stages.length ? maxDate(stages.map((x) => x.actualEnd)) : '',
-  }
-  // A milestone with any delayed stage is delayed
-  const late = stages.filter((x) => x.status.key === 'delayed')
-  const status = late.length ? { key: 'delayed', delay: Math.max(...late.map((x) => x.status.delay)) } : statusOf(r, today)
-  return { ...r, status }
-}
 
 // ── Small pieces ──────────────────────────────────────────────
 
@@ -151,8 +116,22 @@ function DateCell({ value, muted, compareTo, kind }) {
   )
 }
 
-const IconBtn = ({ label, onClick, tone = 'text-ink-dim hover:bg-ink/5', children }) => (
-  <button type="button" onClick={onClick} aria-label={label} title={label} className={`rounded p-1 ${tone}`}>
+const TONES = {
+  add: 'text-sea hover:bg-sea/10',
+  edit: 'text-amber-700 hover:bg-amber-500/10',
+  remove: 'text-red-600 hover:bg-red-500/10',
+}
+
+// `title` explains why it is disabled, when it is
+const IconBtn = ({ label, onClick, tone, disabled, title, children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    aria-label={label}
+    title={title ?? label}
+    className={`rounded p-1 ${TONES[tone]} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
+  >
     {children}
   </button>
 )
@@ -171,74 +150,13 @@ function Tile({ icon: Icon, label, value, sub, children, tone = 'text-seal' }) {
   )
 }
 
-// ── Update modal (dates only; the schedule itself is fixed) ──
-
-function UpdateModal({ code, item, parent, onSave, onClose }) {
-  const [form, setForm] = useState(item)
-  const [error, setError] = useState('')
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  const today = todayIso()
-
-  const submit = () => {
-    if (form.targetStart && form.targetEnd && form.targetEnd < form.targetStart) return setError('Target end date cannot be before target start date.')
-    if (form.actualStart && form.actualEnd && form.actualEnd < form.actualStart) return setError('Actual end date cannot be before actual start date.')
-    if (form.actualEnd && !form.actualStart) return setError('Enter the actual start date before the actual end date.')
-    if ((form.actualStart && form.actualStart > today) || (form.actualEnd && form.actualEnd > today)) return setError('Actual dates cannot be in the future.')
-    onSave({
-      targetStart: form.targetStart ?? '',
-      targetEnd: form.targetEnd ?? '',
-      actualStart: form.actualStart ?? '',
-      actualEnd: form.actualEnd ?? '',
-    })
-  }
-
-  return (
-    <Modal
-      title={`Update ${code}`}
-      subtitle={parent ? `${parent.code}: ${parent.name}` : 'Milestone'}
-      size="max-w-2xl"
-      onClose={onClose}
-      footer={
-        <>
-          <WbButton variant="secondary" onClick={onClose}>Cancel</WbButton>
-          <WbButton variant="success" onClick={submit}>Update</WbButton>
-        </>
-      }
-    >
-      <div className="flex gap-3 rounded-xl border border-ink/10 bg-slate/50 p-3">
-        <p className="flex-1 text-xs leading-relaxed text-ink">{item.name}</p>
-        <div className="shrink-0 text-right">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-ink-faint">Weightage</p>
-          <p className="tnum text-base font-bold text-seal">{pct(item.weightage)}%</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <fieldset className="space-y-3 rounded-xl border border-seal/20 bg-seal/5 p-3">
-          <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-seal">Target</legend>
-          <WbField label="Start date">{(id) => <input id={id} type="date" value={form.targetStart ?? ''} onChange={set('targetStart')} className={wbInput} />}</WbField>
-          <WbField label="End date">{(id) => <input id={id} type="date" min={form.targetStart} value={form.targetEnd ?? ''} onChange={set('targetEnd')} className={wbInput} />}</WbField>
-        </fieldset>
-        <fieldset className="space-y-3 rounded-xl border border-sea/25 bg-sea/5 p-3">
-          <legend className="px-1 text-[11px] font-bold uppercase tracking-wider text-sea">Actual</legend>
-          <WbField label="Start date">{(id) => <input id={id} type="date" max={today} value={form.actualStart ?? ''} onChange={set('actualStart')} className={wbInput} />}</WbField>
-          <WbField label="End date">{(id) => <input id={id} type="date" min={form.actualStart} max={today} value={form.actualEnd ?? ''} onChange={set('actualEnd')} className={wbInput} />}</WbField>
-        </fieldset>
-      </div>
-
-      <p className="text-[11px] text-ink-faint">
-        Status follows the dates: an actual start date makes it <b>In progress</b>, an actual end date makes it <b>Completed</b>, and passing the target end date before it is completed makes it <b>Delayed</b>.
-      </p>
-      {error && <p className="text-xs font-semibold text-red-600">{error}</p>}
-    </Modal>
-  )
-}
-
 // ── Schedule (collapsible table) ──────────────────────────────
 
 const th = 'border-l border-cream/15 px-3 py-2 font-semibold first:border-l-0'
 
-function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
+// actions: { addStage(m, code), editMilestone(m, code), removeMilestone(m, code),
+//            editStage(s, m, sCode, code), removeStage(s, m, sCode) }
+function ScheduleView({ rows, expanded, toggle, disabled, actions, totals, emptyText }) {
   const [openText, setOpenText] = useState(() => new Set())
   const flip = (id) => setOpenText((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
 
@@ -254,7 +172,7 @@ function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
             <th colSpan={2} className={`${th} text-center`}>Actual</th>
             <th rowSpan={2} className={`${th} w-36 text-left`}>Progress</th>
             <th rowSpan={2} className={`${th} w-32 text-left`}>Status</th>
-            {!disabled && <th rowSpan={2} className={`${th} w-20 text-center`}>Update</th>}
+            {!disabled && <th rowSpan={2} className={`${th} w-24 text-center`}>Actions</th>}
           </tr>
           <tr className="text-[10px]">
             {['Start', 'End', 'Start', 'End'].map((h, i) => (
@@ -266,12 +184,12 @@ function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
         {rows.length === 0 && (
           <tbody>
             <tr>
-              <td colSpan={disabled ? 9 : 10} className="px-3 py-10 text-center text-ink-faint">No milestones match.</td>
+              <td colSpan={disabled ? 9 : 10} className="px-3 py-10 text-center text-ink-faint">{emptyText}</td>
             </tr>
           </tbody>
         )}
 
-        {rows.map(({ m, code, stages }) => {
+        {rows.map(({ m, code, stages, stageRoom }) => {
           const open = expanded.has(m.id)
           const hasStages = (m.stages ?? []).length > 0
           const mismatch = hasStages && !near(m.stageWeight, num(m.weightage) ?? 0)
@@ -309,7 +227,7 @@ function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
                     {mismatch && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300" title="The stages' weightages do not add up to the milestone's weightage">
                         <AlertTriangle size={10} aria-hidden="true" />
-                        Stages total {pct(m.stageWeight)}% vs {pct(m.weightage)}%
+                        Stages total {pct(m.stageWeight)}% of {pct(m.weightage)}%
                       </span>
                     )}
                   </div>
@@ -327,10 +245,20 @@ function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
                 </td>
                 <td className="px-3 py-3"><StatusBadge status={m.status} /></td>
                 {!disabled && (
-                  <td className="px-2 py-3 text-center">
-                    {!hasStages && (
-                      <IconBtn label={`Update ${code}`} onClick={() => onEdit(m, null, code)} tone="text-amber-700 hover:bg-amber-500/10"><Pencil size={13} /></IconBtn>
-                    )}
+                  <td className="px-2 py-3">
+                    <div className="flex justify-center gap-0.5">
+                      <IconBtn
+                        label={`Add stage to ${code}`}
+                        tone="add"
+                        disabled={!stageRoom}
+                        title={stageRoom ? undefined : `All of ${code}'s ${pct(m.weightage)}% is given to its stages`}
+                        onClick={() => actions.addStage(m, code)}
+                      >
+                        <ListPlus size={14} />
+                      </IconBtn>
+                      <IconBtn label={`Edit ${code}`} tone="edit" onClick={() => actions.editMilestone(m, code)}><Pencil size={13} /></IconBtn>
+                      <IconBtn label={`Delete ${code}`} tone="remove" onClick={() => actions.removeMilestone(m, code)}><Trash2 size={13} /></IconBtn>
+                    </div>
                   </td>
                 )}
               </tr>
@@ -368,8 +296,9 @@ function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
                       <td className="px-3 py-2.5"><StatusBadge status={s.status} /></td>
                       {!disabled && (
                         <td className="px-2 py-2.5">
-                          <div className="flex justify-center">
-                            <IconBtn label={`Update ${sCode}`} onClick={() => onEdit(s, m, sCode)} tone="text-amber-700 hover:bg-amber-500/10"><Pencil size={13} /></IconBtn>
+                          <div className="flex justify-center gap-0.5">
+                            <IconBtn label={`Edit ${sCode}`} tone="edit" onClick={() => actions.editStage(s, m, sCode, code)}><Pencil size={13} /></IconBtn>
+                            <IconBtn label={`Delete ${sCode}`} tone="remove" onClick={() => actions.removeStage(s, m, sCode)}><Trash2 size={13} /></IconBtn>
                           </div>
                         </td>
                       )}
@@ -406,41 +335,24 @@ function ScheduleView({ rows, expanded, toggle, disabled, onEdit, totals }) {
 
 // ── Panel ─────────────────────────────────────────────────────
 
+const namesExcept = (list, id) => list.filter((x) => x.id !== id).map((x) => x.name)
+
 export default function MilestonesPanel({ project, disabled }) {
-  const key = storageKey(project?.id)
-  // Dates entered per stage (or stage-less milestone) id
-  const [entries, setEntries] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key))
-      if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved
-    } catch {
-      /* fall back to the sample */
-    }
-    return SAMPLE_ENTRIES
-  })
-  const milestones = useMemo(
-    () =>
-      MILESTONE_SCHEDULE.map((m) => ({
-        ...m,
-        ...BLANK,
-        ...entries[m.id],
-        stages: (m.stages ?? []).map((st) => ({ ...st, ...BLANK, ...entries[st.id] })),
-      })),
-    [entries]
-  )
+  const projectId = project?.id
+  const [milestones, dispatch] = useReducer(scheduleReducer, projectId, loadSchedule)
   const [expanded, setExpanded] = useState(() => new Set(milestones.map((m) => m.id)))
   const [filter, setFilter] = useState('all')
-  const [editing, setEditing] = useState(null) // { code, item, parent }
+  const [modal, setModal] = useState(null) // props for MilestoneItemModal, plus onSave
   const today = todayIso()
 
   useEffect(() => {
-    localStorage.setItem(key, JSON.stringify(entries))
-  }, [key, entries])
+    saveSchedule(projectId, milestones)
+  }, [projectId, milestones])
 
   const rolled = useMemo(
     () =>
       milestones.map((m) => {
-        const stages = (m.stages ?? []).map((s) => ({ ...s, status: statusOf(s, today) }))
+        const stages = m.stages.map((s) => ({ ...s, status: statusOf(s, today) }))
         return { ...rollUp({ ...m, stages }, today), stages }
       }),
     [milestones, today]
@@ -475,21 +387,104 @@ export default function MilestonesPanel({ project, disabled }) {
       .map((m, mi) => ({
         m,
         code: `M${mi + 1}`,
+        stageRoom: canAdd(stageRange(m)),
         stages: m.stages.map((s, i) => ({ s, i })).filter(({ s }) => !f.match || f.match(s.status.key)),
       }))
       .filter(({ m, stages }) => !f.match || stages.length > 0 || (!m.stages.length && f.match(m.status.key)))
   }, [rolled, filter])
 
-  const toggle = (id) => setExpanded((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const allOpen = rolled.every((m) => !m.stages.length || expanded.has(m.id))
+  const newMilestoneRange = milestoneRange(milestones)
+  const milestoneRoom = canAdd(newMilestoneRange)
 
-  const openEdit = (item, parent, code) =>
-    setEditing({ code, item, parent: parent && { code: code.split('.')[0], name: parent.name } })
-  const save = (values) => {
-    setEntries((e) => ({ ...e, [editing.item.id]: values }))
-    setEditing(null)
+  const toggle = (id) => setExpanded((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const expand = (id) => setExpanded((s) => new Set(s).add(id))
+  const allOpen = rolled.every((m) => !m.stages.length || expanded.has(m.id))
+  const close = () => setModal(null)
+  const find = (id) => milestones.find((m) => m.id === id)
+
+  const addMilestone = () =>
+    setModal({
+      kind: 'milestone',
+      code: `M${milestones.length + 1}`,
+      range: newMilestoneRange,
+      siblingNames: milestones.map((m) => m.name),
+      withDates: true,
+      onSave: (values) => {
+        dispatch({ type: 'addMilestone', values })
+        close()
+      },
+    })
+
+  const actions = {
+    addStage: (row, code) => {
+      const m = find(row.id)
+      const first = m.stages.length === 0
+      const ownDates = first && DATE_KEYS.some((k) => m[k])
+      setModal({
+        kind: 'stage',
+        code: `${code}.${m.stages.length + 1}`,
+        parent: { code, name: m.name },
+        range: stageRange(m),
+        siblingNames: m.stages.map((s) => s.name),
+        withDates: true,
+        // The first stage takes over the milestone's own dates
+        initial: ownDates ? Object.fromEntries(DATE_KEYS.map((k) => [k, m[k]])) : undefined,
+        notice: first
+          ? `Once ${code} has stages, its dates and status come from them${ownDates ? `; ${code}'s own dates are filled in below` : ''}.`
+          : undefined,
+        onSave: (values) => {
+          dispatch({ type: 'addStage', milestoneId: m.id, values })
+          expand(m.id)
+          close()
+        },
+      })
+    },
+    editMilestone: (row, code) => {
+      const m = find(row.id)
+      setModal({
+        kind: 'milestone',
+        code,
+        item: m,
+        range: milestoneRange(milestones, m),
+        siblingNames: namesExcept(milestones, m.id),
+        withDates: m.stages.length === 0,
+        onSave: (values) => {
+          dispatch({ type: 'updateMilestone', id: m.id, values })
+          close()
+        },
+      })
+    },
+    removeMilestone: (row, code) => {
+      const n = row.stages.length
+      const what = n ? `${code} and its ${n} stage${n > 1 ? 's' : ''} for payment` : code
+      if (!window.confirm(`Delete ${what}? This cannot be undone.`)) return
+      dispatch({ type: 'removeMilestone', id: row.id })
+    },
+    editStage: (stage, row, sCode, code) => {
+      const m = find(row.id)
+      const s = m.stages.find((x) => x.id === stage.id)
+      setModal({
+        kind: 'stage',
+        code: sCode,
+        item: s,
+        parent: { code, name: m.name },
+        range: stageRange(m, s),
+        siblingNames: namesExcept(m.stages, s.id),
+        withDates: true,
+        onSave: (values) => {
+          dispatch({ type: 'updateStage', milestoneId: m.id, id: s.id, values })
+          close()
+        },
+      })
+    },
+    removeStage: (stage, row, sCode) => {
+      if (!window.confirm(`Delete stage ${sCode}? This cannot be undone.`)) return
+      dispatch({ type: 'removeStage', milestoneId: row.id, id: stage.id })
+    },
   }
+
   const filterCount = { all: totals.units, delayed: totals.delayed, progress: totals.inProgress, completed: totals.completed, notStarted: totals.notStarted }
+  const unallocated = Math.max(0, fromHundredths(newMilestoneRange.max))
 
   return (
     <div className="space-y-4">
@@ -498,13 +493,6 @@ export default function MilestonesPanel({ project, disabled }) {
         title="Milestone & Delay"
         subtitle="Milestones (items) with their stages for payment, as in the contract price weightage schedule"
       />
-
-      <div className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-        <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-        <span>
-          <b>UI preview:</b> dates are kept in this browser only and are not saved to the database yet. The values shown at first are samples.
-        </span>
-      </div>
 
       {/* Summary */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -517,7 +505,7 @@ export default function MilestonesPanel({ project, disabled }) {
           icon={Layers}
           label="Weightage allocated"
           value={`${pct(totals.stageWeight)}%`}
-          sub={`Items ${pct(totals.itemWeight)}% · stages ${pct(totals.stageWeight)}%`}
+          sub={`Items ${pct(totals.itemWeight)}% · stages ${pct(totals.stageWeight)}%${unallocated > 0 ? ` · ${pct(unallocated)}% unallocated` : ''}`}
           tone={near(totals.stageWeight, 100) && near(totals.itemWeight, 100) ? 'text-seal' : 'text-amber-600'}
         />
         <Tile icon={ListTree} label="Milestones" value={rolled.length} sub={`${totals.stageCount} stages for payment`} />
@@ -547,14 +535,31 @@ export default function MilestonesPanel({ project, disabled }) {
             {allOpen ? <ChevronsDownUp size={12} aria-hidden="true" /> : <ChevronsUpDown size={12} aria-hidden="true" />}
             {allOpen ? 'Collapse all' : 'Expand all'}
           </WbButton>
+          {!disabled && (
+            <WbButton
+              size="sm"
+              onClick={addMilestone}
+              disabled={!milestoneRoom}
+              title={milestoneRoom ? undefined : 'All 100% is given to milestones. Lower a milestone\'s weightage to add another.'}
+              className="disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus size={12} aria-hidden="true" /> Add milestone
+            </WbButton>
+          )}
         </div>
       </div>
 
-      <ScheduleView rows={rows} expanded={expanded} toggle={toggle} disabled={disabled} onEdit={openEdit} totals={totals} />
+      <ScheduleView
+        rows={rows}
+        expanded={expanded}
+        toggle={toggle}
+        disabled={disabled}
+        actions={actions}
+        totals={totals}
+        emptyText={milestones.length ? 'No milestones match.' : 'No milestones yet. Use Add milestone to start the schedule.'}
+      />
 
-      {editing && (
-        <UpdateModal code={editing.code} item={editing.item} parent={editing.parent} onSave={save} onClose={() => setEditing(null)} />
-      )}
+      {modal && <MilestoneItemModal {...modal} onClose={close} />}
     </div>
   )
 }

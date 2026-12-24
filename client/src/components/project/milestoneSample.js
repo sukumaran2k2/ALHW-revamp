@@ -3,9 +3,9 @@
 // Item = milestone (weightage in % of the contract price); Stage for Payment =
 // sub-milestone (its own % weightage of the contract price).
 //
-// The schedule is fixed for all projects: users enter only dates.
-// The dates below are illustrative samples for the UI preview
-// (split out into SAMPLE_ENTRIES), until they are stored in the database.
+// Starting schedule for the UI preview: users can add, rename, re-weight and
+// remove milestones and stages from here on. The dates are illustrative
+// samples until the schedule is stored in the database.
 
 const SCHEDULE_H = [
   {
@@ -108,17 +108,7 @@ const SCHEDULE_H = [
   },
 ]
 
-const ENTRY_KEYS = ['targetStart', 'targetEnd', 'actualStart', 'actualEnd']
+const BLANK_DATES = { targetStart: '', targetEnd: '', actualStart: '', actualEnd: '' }
 
-// Names and weightages only
-export const MILESTONE_SCHEDULE = SCHEDULE_H.map(({ id, name, weightage, stages }) => ({
-  id,
-  name,
-  weightage,
-  stages: stages.map(({ id, name, weightage }) => ({ id, name, weightage })),
-}))
-
-// Sample dates per stage id: { [id]: { targetStart, targetEnd, actualStart, actualEnd } }
-export const SAMPLE_ENTRIES = Object.fromEntries(
-  SCHEDULE_H.flatMap((m) => m.stages).map((s) => [s.id, Object.fromEntries(ENTRY_KEYS.map((k) => [k, s[k]]))])
-)
+// Milestones take their dates from their stages, so their own are blank
+export const SAMPLE_SCHEDULE = SCHEDULE_H.map((m) => ({ ...BLANK_DATES, ...m }))
