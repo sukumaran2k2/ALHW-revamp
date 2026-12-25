@@ -1,207 +1,290 @@
-// Milestone schedule of a project: pure data logic, no React.
-//
-//   Milestone (Item)              name, weightage in % of the contract price
-//     Stage for Payment (sub)     name, weightage, target and actual dates
-//
-// Weightage rules (checked in hundredths of a percent, so 0.1 + 0.2 adds up):
-//   - all milestones together add up to at most 100 %
-//   - the stages of a milestone add up to at most that milestone's weightage
-//   - a milestone cannot go below the total of its stages
-// A milestone with stages takes its dates from them; one without stages
-// carries its own dates.
-// A new project starts with no milestones: users build the schedule themselves.
 
-export const FULL = 10000 // 100 % in hundredths
-export const NAME_MAX = 1000
-export const DATE_KEYS = ['targetStart', 'targetEnd', 'actualStart', 'actualEnd']
-export const BLANK_DATES = { targetStart: '', targetEnd: '', actualStart: '', actualEnd: '' }
+const FULL = 100
+const SCALE = 100
+const NAME_MAX = 500
 
-// ── Numbers and dates ─────────────────────────────────────────
+export { FULL, NAME_MAX }
 
-export const num = (v) => {
-  if (v === null || v === undefined || v === '') return null
-  const n = Number(v)
+export const DATE_KEYS = [
+  'targetStart',
+  'targetEnd',
+  'actualStart',
+  'actualEnd',
+]
+
+export const num = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
   return Number.isFinite(n) ? n : null
 }
-export const pct = (v) => (v === null || v === undefined ? '-' : `${Number(v).toFixed(2)}`)
-export const toHundredths = (v) => Math.round((num(v) ?? 0) * 100)
-export const fromHundredths = (h) => h / 100
-export const near = (a, b) => Math.abs(a - b) < 0.005
 
-const DAY = 86400000
-const toTime = (iso) => new Date(`${iso}T00:00:00`).getTime()
-export const daysBetween = (a, b) => Math.round((toTime(b) - toTime(a)) / DAY)
-const minDate = (list) => list.filter(Boolean).sort()[0] ?? ''
-const maxDate = (list) => list.filter(Boolean).sort().at(-1) ?? ''
-const sumHundredths = (list) => list.reduce((s, x) => s + toHundredths(x.weightage), 0)
+export const pct = (value) => {
+  const n = num(value)
+  return n === null ? '-' : n.toFixed(2)
+}
 
-export const newId = (prefix) =>
-  `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`}`
+export const toHundredths = (value) => {
+  const n = num(value)
+  return n === null ? 0 : Math.round(n * SCALE)
+}
 
-// ── Status and roll-up ────────────────────────────────────────
+export const fromHundredths = (value) => {
+  return Number((Number(value || 0) / SCALE).toFixed(2))
+}
 
-// { key, delay } from the dates as of today; delay in days past the target end
-export function statusOf({ targetEnd, actualStart, actualEnd }, today) {
-  if (actualEnd) return { key: 'completed', delay: 0 }
-  if (targetEnd && today > targetEnd) return { key: 'delayed', delay: daysBetween(targetEnd, today) }
-  if (actualStart) return { key: 'progress', delay: 0 }
+export const near = (a, b) => {
+  return Math.abs(toHundredths(a) - toHundredths(b)) <= 1
+}
+
+export const daysBetween = (start, end) => {
+  if (!start || !end) return 0
+
+  const a = new Date(`${start}T00:00:00`)
+  const b = new Date(`${end}T00:00:00`)
+
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0
+
+  return Math.round((b - a) / 86400000)
+}
+
+export const newId = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  `milestone-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+export const parseWeightage = (value) => {
+  const n = num(value)
+  if (n === null || n < 0 || n > FULL) return null
+  return fromHundredths(toHundredths(n))
+}
+
+export const validateItem = (item) => {
+  if (!String(item?.name ?? '').trim()) {
+    return 'Please enter a name.'
+  }
+
+  const weight = num(item?.weightage)
+
+  if (weight === null || weight < 0 || weight > FULL) {
+    return 'Enter a valid weightage between 0 and 100.'
+  }
+
+  return null
+}
+
+const totalWeight = (items = []) =>
+  items.reduce((sum, item) => sum + toHundredths(item.weightage), 0)
+
+export const milestoneRange = (milestones = [], exclude = null) => {
+  const used = totalWeight(
+    milestones.filter((m) => m.id !== exclude?.id)
+  )
+
+  return {
+    used,
+    max: Math.max(0, toHundredths(FULL) - used),
+    remaining: Math.max(0, toHundredths(FULL) - used),
+  }
+}
+
+export const stageRange = (milestone, exclude = null) => {
+  const stages = (milestone?.stages || []).filter(
+    (stage) => stage.id !== exclude?.id
+  )
+
+  const used = totalWeight(stages)
+  const parentWeight = toHundredths(milestone?.weightage)
+
+  return {
+    used,
+    max: Math.max(0, parentWeight - used),
+    remaining: Math.max(0, parentWeight - used),
+  }
+}
+
+export const canAdd = (range) => (range?.max ?? 0) > 0
+
+export const statusOf = (item, today) => {
+  if (item?.actualEnd) {
+    return { key: 'completed', delay: 0 }
+  }
+
+  if (item?.actualStart) {
+    return { key: 'progress', delay: 0 }
+  }
+
+  if (item?.targetEnd && today) {
+    const delay = daysBetween(item.targetEnd, today)
+
+    if (delay > 0) {
+      return { key: 'delayed', delay }
+    }
+  }
+
   return { key: 'notStarted', delay: 0 }
 }
 
-// Dates, status and progress of a milestone, from its stages when it has any.
-// Progress counts only completed stages: their weightage over all its stages'.
-export function rollUp(m, today) {
-  const stages = m.stages ?? []
-  if (!stages.length) {
-    const status = statusOf(m, today)
-    const weight = num(m.weightage) ?? 0
-    const done = status.key === 'completed'
-    return { ...m, status, stageWeight: weight, earned: done ? weight : 0, progress: done ? 100 : 0, doneCount: done ? 1 : 0 }
-  }
-  const stageWeight = stages.reduce((s, x) => s + (num(x.weightage) ?? 0), 0)
-  const done = stages.filter((x) => x.status.key === 'completed')
-  const earned = done.reduce((s, x) => s + (num(x.weightage) ?? 0), 0)
-  const r = {
-    ...m,
-    stageWeight,
-    earned,
-    doneCount: done.length,
-    progress: stageWeight > 0 ? (earned / stageWeight) * 100 : 0,
-    targetStart: minDate(stages.map((x) => x.targetStart)),
-    targetEnd: maxDate(stages.map((x) => x.targetEnd)),
-    actualStart: minDate(stages.map((x) => x.actualStart)),
-    actualEnd: done.length === stages.length ? maxDate(stages.map((x) => x.actualEnd)) : '',
-  }
-  // A milestone with any delayed stage is delayed
-  const late = stages.filter((x) => x.status.key === 'delayed')
-  const status = late.length ? { key: 'delayed', delay: Math.max(...late.map((x) => x.status.delay)) } : statusOf(r, today)
-  return { ...r, status }
-}
+export const rollUp = (milestone) => {
+  const stages = Array.isArray(milestone?.stages)
+    ? milestone.stages
+    : []
 
-// ── Weightage limits ──────────────────────────────────────────
+  const stageWeight = fromHundredths(totalWeight(stages))
 
-// Allowed weightage, in hundredths, for a milestone (new when `milestone` is null)
-export function milestoneRange(milestones, milestone = null) {
-  const others = sumHundredths(milestones.filter((m) => m.id !== milestone?.id))
+  const earned = fromHundredths(
+    stages.reduce(
+      (sum, stage) =>
+        sum + (stage.actualEnd ? toHundredths(stage.weightage) : 0),
+      0
+    )
+  )
+
+  const progress =
+    stageWeight > 0
+      ? Math.min(100, (earned / stageWeight) * 100)
+      : stages.length === 0 && milestone.actualEnd
+        ? 100
+        : 0
+
+  const allCompleted =
+    stages.length > 0 && stages.every((s) => Boolean(s.actualEnd))
+
+  const anyProgress = stages.some((s) => Boolean(s.actualStart))
+  const anyDelayed = stages.some((s) => s.status?.key === 'delayed')
+
+  let status = milestone.status
+
+  if (stages.length > 0) {
+    status = allCompleted
+      ? { key: 'completed', delay: 0 }
+      : anyProgress
+        ? { key: 'progress', delay: 0 }
+        : anyDelayed
+          ? stages.find((s) => s.status?.key === 'delayed').status
+          : { key: 'notStarted', delay: 0 }
+  }
+
+  const completedWeightage = earned
+  const totalStageWeight = stageWeight
+
   return {
-    min: Math.max(1, milestone ? sumHundredths(milestone.stages ?? []) : 0),
-    max: FULL - others,
-    others,
-    total: FULL,
+    ...milestone,
+    earned,
+    stageWeight,
+    completedWeightage,
+    totalStageWeight,
+    progress,
+    doneCount: stages.filter((s) => Boolean(s.actualEnd)).length,
+    stageCount: stages.length,
+    status: status || { key: 'notStarted', delay: 0 },
   }
 }
 
-// Allowed weightage, in hundredths, for a stage of `parent` (new when `stage` is null)
-export function stageRange(parent, stage = null) {
-  const total = toHundredths(parent.weightage)
-  const others = sumHundredths((parent.stages ?? []).filter((s) => s.id !== stage?.id))
-  return { min: 1, max: total - others, others, total }
-}
-
-export const canAdd = (range) => range.max >= range.min
-
-// ── Validation ────────────────────────────────────────────────
-
-// Parses a weightage typed by the user into hundredths; null when not a number
-// with at most two decimals
-export function parseWeightage(text) {
-  const s = String(text ?? '').trim()
-  if (!/^\d+(\.\d{1,2})?$|^\.\d{1,2}$/.test(s)) return null
-  return Math.round(Number(s) * 100)
-}
-
-// First problem with the form, or '' when it can be saved.
-// kind: 'milestone' | 'stage'; range from milestoneRange / stageRange;
-// siblingNames: names of the other milestones, or of the other stages of the same milestone
-export function validateItem({ form, kind, range, siblingNames, withDates, today }) {
-  const label = kind === 'milestone' ? 'Milestone' : 'Stage'
-  const name = form.name.trim()
-  if (!name) return `Enter the ${label.toLowerCase()} name.`
-  if (name.length > NAME_MAX) return `The name can be at most ${NAME_MAX} characters.`
-  if (siblingNames.some((n) => n.trim().toLowerCase() === name.toLowerCase()))
-    return kind === 'milestone' ? 'Another milestone already has this name.' : 'Another stage of this milestone already has this name.'
-
-  if (String(form.weightage).trim() === '') return 'Enter the weightage.'
-  const w = parseWeightage(form.weightage)
-  if (w === null) return 'Weightage must be a number with at most two decimals, e.g. 12.5 or 0.35.'
-  if (w < 1) return 'Weightage must be greater than 0.'
-  if (w > range.max) {
-    const left = pct(fromHundredths(Math.max(0, range.max)))
-    return kind === 'milestone'
-      ? `Milestones can add up to 100% at most. Other milestones already take ${pct(fromHundredths(range.others))}%, which leaves ${left}%.`
-      : `Stages can add up to the milestone's ${pct(fromHundredths(range.total))}% at most. Other stages already take ${pct(fromHundredths(range.others))}%, which leaves ${left}%.`
-  }
-  if (w < range.min)
-    return `Its stages already add up to ${pct(fromHundredths(range.min))}%. Lower or remove stages before going below that.`
-
-  if (withDates) {
-    const { targetStart, targetEnd, actualStart, actualEnd } = form
-    if (targetStart && targetEnd && targetEnd < targetStart) return 'Target end date cannot be before target start date.'
-    if (actualEnd && !actualStart) return 'Enter the actual start date before the actual end date.'
-    if (actualStart && actualEnd && actualEnd < actualStart) return 'Actual end date cannot be before actual start date.'
-    if ((actualStart && actualStart > today) || (actualEnd && actualEnd > today)) return 'Actual dates cannot be in the future.'
-  }
-  return ''
-}
-
-// ── Changes to the schedule ───────────────────────────────────
-
-const pickDates = (o) => Object.fromEntries(DATE_KEYS.map((k) => [k, o?.[k] ?? '']))
-
-export function scheduleReducer(milestones, action) {
-  const mapMilestone = (id, fn) => milestones.map((m) => (m.id === id ? fn(m) : m))
-  switch (action.type) {
-    case 'addMilestone':
-      return [...milestones, { ...BLANK_DATES, ...action.values, id: newId('m'), stages: [] }]
-    case 'updateMilestone':
-      return mapMilestone(action.id, (m) => ({ ...m, ...action.values }))
-    case 'removeMilestone':
-      return milestones.filter((m) => m.id !== action.id)
-    case 'addStage':
-      // The milestone's own dates give way to its stages' dates
-      return mapMilestone(action.milestoneId, (m) => ({
-        ...m,
-        ...BLANK_DATES,
-        stages: [...m.stages, { ...BLANK_DATES, ...action.values, id: newId('s') }],
-      }))
-    case 'updateStage':
-      return mapMilestone(action.milestoneId, (m) => ({
-        ...m,
-        stages: m.stages.map((s) => (s.id === action.id ? { ...s, ...action.values } : s)),
-      }))
-    case 'removeStage':
-      return mapMilestone(action.milestoneId, (m) => ({ ...m, stages: m.stages.filter((s) => s.id !== action.id) }))
-    case 'replaceAll':
-      return action.milestones
-    default:
-      throw new Error(`Unknown schedule action: ${action.type}`)
-  }
-}
-
-// ── Browser storage (until the schedule lives in the database) ──
-
-// Not the key of the earlier previews, which were seeded with sample data
-const storageKey = (projectId) => `alhw:milestone-schedule:${projectId ?? 'new'}`
-
-const cleanItem = (o, prefix) => ({
-  id: typeof o?.id === 'string' && o.id ? o.id : newId(prefix),
-  name: typeof o?.name === 'string' ? o.name : '',
-  weightage: num(o?.weightage) ?? 0,
-  ...pickDates(o),
+const makeMilestone = (values = {}) => ({
+  id: values.id || newId(),
+  name: String(values.name ?? '').trim(),
+  weightage: num(values.weightage) ?? 0,
+  targetStart: values.targetStart || null,
+  targetEnd: values.targetEnd || null,
+  actualStart: values.actualStart || null,
+  actualEnd: values.actualEnd || null,
+  stages: Array.isArray(values.stages) ? values.stages : [],
 })
 
-// The project's saved schedule, or an empty one
-export function loadSchedule(projectId) {
-  let saved = null
-  try {
-    saved = JSON.parse(localStorage.getItem(storageKey(projectId)))
-  } catch {
-    /* unreadable: start empty */
+const makeStage = (values = {}) => ({
+  id: values.id || newId(),
+  name: String(values.name ?? '').trim(),
+  weightage: num(values.weightage) ?? 0,
+  targetStart: values.targetStart || null,
+  targetEnd: values.targetEnd || null,
+  actualStart: values.actualStart || null,
+  actualEnd: values.actualEnd || null,
+})
+
+export const scheduleReducer = (state, action) => {
+  switch (action.type) {
+    case 'addMilestone':
+      return [...state, makeMilestone(action.values)]
+
+    case 'updateMilestone':
+      return state.map((m) =>
+        m.id === action.id
+          ? { ...m, ...action.values }
+          : m
+      )
+
+    case 'removeMilestone':
+      return state.filter((m) => m.id !== action.id)
+
+    case 'addStage':
+      return state.map((m) =>
+        m.id === action.milestoneId
+          ? {
+              ...m,
+              stages: [...(m.stages || []), makeStage(action.values)],
+            }
+          : m
+      )
+
+    case 'updateStage':
+      return state.map((m) =>
+        m.id === action.milestoneId
+          ? {
+              ...m,
+              stages: (m.stages || []).map((s) =>
+                s.id === action.id
+                  ? { ...s, ...action.values }
+                  : s
+              ),
+            }
+          : m
+      )
+
+    case 'removeStage':
+      return state.map((m) =>
+        m.id === action.milestoneId
+          ? {
+              ...m,
+              stages: (m.stages || []).filter((s) => s.id !== action.id),
+            }
+          : m
+      )
+
+    case 'replaceAll':
+      return Array.isArray(action.milestones)
+        ? action.milestones
+        : []
+
+    default:
+      return state
   }
-  if (!Array.isArray(saved)) return []
-  return saved.map((m) => ({ ...cleanItem(m, 'm'), stages: (Array.isArray(m?.stages) ? m.stages : []).map((s) => cleanItem(s, 's')) }))
 }
 
-export function saveSchedule(projectId, milestones) {
-  localStorage.setItem(storageKey(projectId), JSON.stringify(milestones))
+const storageKey = (projectId) =>
+  `alhw:milestone-schedule:${projectId ?? 'new'}`
+
+export const loadSchedule = (projectId) => {
+  if (typeof window === 'undefined') return []
+
+  try {
+    const stored = window.localStorage.getItem(storageKey(projectId))
+    if (!stored) return []
+
+    const parsed = JSON.parse(stored)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export const saveSchedule = (projectId, milestones) => {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(
+      storageKey(projectId),
+      JSON.stringify(milestones || [])
+    )
+  } catch (error) {
+    console.error('Unable to save milestone schedule:', error)
+  }
 }

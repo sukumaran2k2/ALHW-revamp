@@ -7,6 +7,8 @@ const {
   ProjectActivity,
   ProjectExpenditure,
   ProjectFile,
+  ProjectMilestone,
+  ProjectMilestoneStage,
   sequelize,
 } = require('../models')
 const { Op } = require('sequelize')
@@ -96,15 +98,38 @@ async function loadDateRevisions(projectId) {
 exports.getRecords = async (req, res) => {
   const project = await findProject(req.params.id)
   const where = { projectId: project.id }
-  const [substages, costRevisions, dateRevisions, activities, expenditures, files] = await Promise.all([
+
+  const [
+    substages,
+    costRevisions,
+    dateRevisions,
+    activities,
+    expenditures,
+    files,
+    milestones,
+  ] = await Promise.all([
     loadSubstages(project.id),
     loadCostRevisions(project.id),
     loadDateRevisions(project.id),
     ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
-    ProjectExpenditure.findAll({ where, order: [['year', 'ASC'], ['month', 'ASC']] }),
-    ProjectFile.findAll({ where, include: fileIncludes, order: [['id', 'ASC']] }),
+    ProjectExpenditure.findAll({ where, order: [['id', 'ASC']] }),
+    ProjectFile.findAll({
+      where,
+      include: fileIncludes,
+      order: [['id', 'ASC']],
+    }),
+    loadMilestones(project.id),
   ])
-  res.json({ substages, costRevisions, dateRevisions, activities, expenditures, files: files.map(fileToResponse) })
+
+  res.json({
+    substages,
+    costRevisions,
+    dateRevisions,
+    activities,
+    expenditures,
+    files: files.map(fileToResponse),
+    milestones,
+  })
 }
 
 function requireRemarks(body) {
@@ -641,6 +666,388 @@ exports.deleteRow = (name) => async (req, res) => {
       req.user.id,
       transaction
     )
+  })
+
+  res.status(204).end()
+}
+
+
+// ── Dynamic Milestone & Delay ─────────────────────────────────
+
+function milestoneToResponse(row) {
+  const value = row.get({ plain: true })
+
+  return {
+    id: value.id,
+    milestoneName: value.milestoneName,
+    weightage: Number(value.weightage || 0),
+    stages: (value.stages || []).map((stage) => ({
+      id: stage.id,
+      milestoneSubStageName: stage.milestoneSubStageName,
+      weightage: Number(stage.weightage || 0),
+      targetStart: stage.targetStart,
+      targetEnd: stage.targetEnd,
+      actualStart: stage.actualStart,
+      actualEnd: stage.actualEnd,
+    })),
+  }
+}
+
+async function loadMilestones(projectId) {
+  const rows = await ProjectMilestone.findAll({
+    where: { projectId, status: true },
+    include: [{
+      model: ProjectMilestoneStage,
+      as: 'stages',
+      where: { status: true },
+      required: false,
+    }],
+    order: [
+      ['sortOrder', 'ASC'],
+      [{ model: ProjectMilestoneStage, as: 'stages' }, 'sortOrder', 'ASC'],
+    ],
+  })
+
+  return rows.map(milestoneToResponse)
+}
+
+function cleanMilestone(body = {}) {
+  const milestoneName = requireString(
+    body.milestoneName ?? body.name,
+    'Milestone Name'
+  )
+
+  if (milestoneName.length > 1000) {
+    throw badRequest('Milestone Name must be at most 1000 characters')
+  }
+
+  const weightage = requireNumber(body.weightage, 'Weightage', {
+    min: 0.01,
+    max: 100,
+  })
+
+  return { milestoneName, weightage }
+}
+
+function cleanMilestoneStage(body = {}) {
+  const milestoneSubStageName = requireString(
+    body.milestoneSubStageName ?? body.name,
+    'Sub-stage Name'
+  )
+
+  if (milestoneSubStageName.length > 1000) {
+    throw badRequest('Sub-stage Name must be at most 1000 characters')
+  }
+
+  const row = {
+    milestoneSubStageName,
+    weightage: requireNumber(body.weightage, 'Weightage', {
+      min: 0.01,
+      max: 100,
+    }),
+    targetStart: optionalDate(body.targetStart, 'Target Start Date') ?? null,
+    targetEnd: optionalDate(body.targetEnd, 'Target End Date') ?? null,
+    actualStart: notFuture(
+      optionalDate(body.actualStart, 'Actual Start Date'),
+      'Actual Start Date'
+    ) ?? null,
+    actualEnd: notFuture(
+      optionalDate(body.actualEnd, 'Actual End Date'),
+      'Actual End Date'
+    ) ?? null,
+  }
+
+  checkOrder(
+    row.targetStart,
+    row.targetEnd,
+    'Target End Date cannot be before Target Start Date'
+  )
+
+  checkOrder(
+    row.actualStart,
+    row.actualEnd,
+    'Actual End Date cannot be before Actual Start Date'
+  )
+
+  if (row.actualEnd && !row.actualStart) {
+    throw badRequest('Enter Actual Start Date before Actual End Date')
+  }
+
+  return row
+}
+
+async function getMilestoneOrFail(projectId, milestoneId, transaction) {
+  const milestone = await ProjectMilestone.findOne({
+    where: {
+      id: parseId(milestoneId, 'Milestone ID'),
+      projectId,
+      status: true,
+    },
+    transaction,
+  })
+
+  if (!milestone) throw notFound('Milestone not found')
+  return milestone
+}
+
+async function getMilestoneStageOrFail(milestoneId, stageId, transaction) {
+  const stage = await ProjectMilestoneStage.findOne({
+    where: {
+      id: parseId(stageId, 'Sub-stage ID'),
+      milestoneId,
+      status: true,
+    },
+    transaction,
+  })
+
+  if (!stage) throw notFound('Sub-stage not found')
+  return stage
+}
+
+async function checkMilestoneWeightage(projectId, weightage, exceptId, transaction) {
+  const where = { projectId, status: true }
+
+  if (exceptId) where.id = { [Op.ne]: exceptId }
+
+  const rows = await ProjectMilestone.findAll({
+    where,
+    attributes: ['weightage'],
+    transaction,
+  })
+
+  const used = rows.reduce(
+    (sum, row) => sum + Number(row.weightage || 0),
+    0
+  )
+
+  if (used + weightage > 100.001) {
+    throw badRequest(
+      `Total milestone weightage cannot exceed 100%. Available: ${(100 - used).toFixed(2)}%`
+    )
+  }
+}
+
+async function checkStageWeightage(milestone, weightage, exceptId, transaction) {
+  const where = {
+    milestoneId: milestone.id,
+    status: true,
+  }
+
+  if (exceptId) where.id = { [Op.ne]: exceptId }
+
+  const rows = await ProjectMilestoneStage.findAll({
+    where,
+    attributes: ['weightage'],
+    transaction,
+  })
+
+  const used = rows.reduce(
+    (sum, row) => sum + Number(row.weightage || 0),
+    0
+  )
+
+  if (used + weightage > Number(milestone.weightage) + 0.001) {
+    throw badRequest(
+      `Sub-stage weightage cannot exceed the allocated milestone weightage of ${Number(milestone.weightage).toFixed(2)}%`
+    )
+  }
+}
+
+// GET /:id/milestones
+exports.getMilestones = async (req, res) => {
+  const project = await findProject(req.params.id)
+  const milestones = await loadMilestones(project.id)
+
+  res.json({ milestones })
+}
+
+// POST /:id/milestones
+exports.createMilestone = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const values = cleanMilestone(req.body)
+
+  const row = await sequelize.transaction(async (transaction) => {
+    await checkMilestoneWeightage(
+      project.id,
+      values.weightage,
+      null,
+      transaction
+    )
+
+    const maxOrder = await ProjectMilestone.max('sortOrder', {
+      where: { projectId: project.id },
+      transaction,
+    })
+
+    return ProjectMilestone.create({
+      ...values,
+      projectId: project.id,
+      sortOrder: (maxOrder || 0) + 1,
+      createdBy: req.user.id,
+      updatedBy: req.user.id,
+    }, { transaction })
+  })
+
+  res.status(201).json(milestoneToResponse(row))
+}
+
+// PUT /:id/milestones/:milestoneId
+exports.updateMilestone = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const values = cleanMilestone(req.body)
+
+  await sequelize.transaction(async (transaction) => {
+    const milestone = await getMilestoneOrFail(
+      project.id,
+      req.params.milestoneId,
+      transaction
+    )
+
+    await checkMilestoneWeightage(
+      project.id,
+      values.weightage,
+      milestone.id,
+      transaction
+    )
+
+    const stageTotal = Number(
+      await ProjectMilestoneStage.sum('weightage', {
+        where: { milestoneId: milestone.id, status: true },
+        transaction,
+      }) || 0
+    )
+
+    if (stageTotal > values.weightage + 0.001) {
+      throw badRequest(
+        `Sub-stages already total ${stageTotal.toFixed(2)}%. Milestone weightage cannot be reduced below this value.`
+      )
+    }
+
+    await milestone.update({
+      ...values,
+      updatedBy: req.user.id,
+    }, { transaction })
+  })
+
+  res.json({
+    milestones: await loadMilestones(project.id),
+  })
+}
+
+// DELETE /:id/milestones/:milestoneId
+exports.deleteMilestone = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+
+  await sequelize.transaction(async (transaction) => {
+    const milestone = await getMilestoneOrFail(
+      project.id,
+      req.params.milestoneId,
+      transaction
+    )
+
+    await ProjectMilestoneStage.destroy({
+      where: { milestoneId: milestone.id },
+      transaction,
+    })
+
+    await milestone.destroy({ transaction })
+  })
+
+  res.status(204).end()
+}
+
+// POST /:id/milestones/:milestoneId/stages
+exports.createMilestoneStage = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const values = cleanMilestoneStage(req.body)
+
+  await sequelize.transaction(async (transaction) => {
+    const milestone = await getMilestoneOrFail(
+      project.id,
+      req.params.milestoneId,
+      transaction
+    )
+
+    await checkStageWeightage(
+      milestone,
+      values.weightage,
+      null,
+      transaction
+    )
+
+    const maxOrder = await ProjectMilestoneStage.max('sortOrder', {
+      where: { milestoneId: milestone.id },
+      transaction,
+    })
+
+    await ProjectMilestoneStage.create({
+      ...values,
+      milestoneId: milestone.id,
+      sortOrder: (maxOrder || 0) + 1,
+      createdBy: req.user.id,
+      updatedBy: req.user.id,
+    }, { transaction })
+  })
+
+  res.status(201).json({
+    milestones: await loadMilestones(project.id),
+  })
+}
+
+// PUT /:id/milestones/:milestoneId/stages/:stageId
+exports.updateMilestoneStage = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+  const values = cleanMilestoneStage(req.body)
+
+  await sequelize.transaction(async (transaction) => {
+    const milestone = await getMilestoneOrFail(
+      project.id,
+      req.params.milestoneId,
+      transaction
+    )
+
+    const stage = await getMilestoneStageOrFail(
+      milestone.id,
+      req.params.stageId,
+      transaction
+    )
+
+    await checkStageWeightage(
+      milestone,
+      values.weightage,
+      stage.id,
+      transaction
+    )
+
+    await stage.update({
+      ...values,
+      updatedBy: req.user.id,
+    }, { transaction })
+  })
+
+  res.json({
+    milestones: await loadMilestones(project.id),
+  })
+}
+
+// DELETE /:id/milestones/:milestoneId/stages/:stageId
+exports.deleteMilestoneStage = async (req, res) => {
+  const project = await findEditableProject(req.params.id)
+
+  await sequelize.transaction(async (transaction) => {
+    const milestone = await getMilestoneOrFail(
+      project.id,
+      req.params.milestoneId,
+      transaction
+    )
+
+    const stage = await getMilestoneStageOrFail(
+      milestone.id,
+      req.params.stageId,
+      transaction
+    )
+
+    await stage.destroy({ transaction })
   })
 
   res.status(204).end()

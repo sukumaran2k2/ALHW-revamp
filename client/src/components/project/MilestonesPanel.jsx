@@ -20,7 +20,7 @@ import { formatDate } from '../../lib/format'
 import { todayIso } from '../../lib/projectWorkflow'
 import { ConfirmDialog, SectionHeader, WbButton } from './workbenchUi'
 import MilestoneItemModal from './MilestoneItemModal'
-import { sampleSchedule } from './milestoneSample' // TEMPORARY, see milestoneSample.js
+// import { sampleSchedule } from './milestoneSample' // TEMPORARY, see milestoneSample.js
 import {
   DATE_KEYS,
   canAdd,
@@ -299,12 +299,16 @@ function ScheduleView({ rows, expanded, toggle, disabled, actions, totals, empty
                 <td className="px-3 py-3 text-right">
                   <span className="tnum text-sm font-bold text-seal">{pct(m.weightage)}</span>
                 </td>
-                <td className="px-2 py-3 text-center"><DateCell value={m.targetStart} muted={hasStages} /></td>
-                <td className="px-2 py-3 text-center"><DateCell value={m.targetEnd} muted={hasStages} /></td>
-                <td className="px-2 py-3 text-center"><DateCell value={m.actualStart} muted={hasStages} compareTo={m.targetStart} kind="actual" /></td>
-                <td className="px-2 py-3 text-center"><DateCell value={m.actualEnd} muted={hasStages} compareTo={m.targetEnd} kind="actual" /></td>
-                <td className="px-3 py-3">
-                  <ProgressBar value={m.progress} status={m.status.key} label={`${m.earned.toFixed(2)} / ${pct(m.stageWeight)}`} />
+                  <td className="px-2 py-3 text-center">-</td>
+                  <td className="px-2 py-3 text-center">-</td>
+                  <td className="px-2 py-3 text-center">-</td>
+                  <td className="px-2 py-3 text-center">-</td>
+                  <td className="px-3 py-3">
+                  <ProgressBar
+                    value={m.progress}
+                    status={m.status.key}
+                    label={`${Number(m.completedWeightage ?? 0).toFixed(2)} / ${pct(m.totalStageWeight)}`}
+                  />
                   {hasStages && <p className="tnum mt-1 text-[10px] text-ink-faint">{m.doneCount} of {m.stages.length} stages completed</p>}
                 </td>
                 <td className="px-3 py-3"><StatusBadge status={m.status} /></td>
@@ -314,8 +318,6 @@ function ScheduleView({ rows, expanded, toggle, disabled, actions, totals, empty
                       <IconBtn
                         label={`Add stage to ${code}`}
                         tone="add"
-                        disabled={!stageRoom}
-                        title={stageRoom ? undefined : `All of ${code}'s ${pct(m.weightage)}% is given to its stages`}
                         onClick={() => actions.addStage(m, code)}
                       >
                         <ListPlus size={14} />
@@ -398,28 +400,29 @@ function ScheduleView({ rows, expanded, toggle, disabled, actions, totals, empty
 }
 
 // ── Empty schedule (a new project) ────────────────────────────
-
-function EmptySchedule({ disabled, onAdd, onLoadSample }) {
+function EmptySchedule({ disabled, onAdd }) {
   return (
     <div className="flex flex-col items-center rounded-xl border border-dashed border-ink/20 bg-ivory px-6 py-12 text-center">
       <div className="rounded-full bg-seal/10 p-3 text-seal">
         <ListTree size={22} strokeWidth={1.8} aria-hidden="true" />
       </div>
+
       <p className="mt-3 text-sm font-bold text-ink">No milestones yet</p>
+
       {disabled ? (
-        <p className="mt-1 max-w-md text-xs text-ink-faint">No milestones have been added for this project.</p>
+        <p className="mt-1 max-w-md text-xs text-ink-faint">
+          No milestones have been added for this project.
+        </p>
       ) : (
         <>
           <p className="mt-1 max-w-md text-xs leading-relaxed text-ink-faint">
-            Add the milestones of this project's schedule with their weightage, then add their stages for payment. Milestones add up to at most 100% of the contract price.
+            Add your own milestones and stages for payment.
           </p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+
+          <div className="mt-4">
             <WbButton onClick={onAdd}>
-              <Plus size={13} aria-hidden="true" /> Add first milestone
-            </WbButton>
-            {/* TEMPORARY: reference data while trying out the panel */}
-            <WbButton variant="secondary" onClick={onLoadSample} title="Fills in the Schedule-H of the Galathea Bay ramp, for reference">
-              <ListTree size={13} aria-hidden="true" /> Load sample schedule
+              <Plus size={13} aria-hidden="true" />
+              Add first milestone
             </WbButton>
           </div>
         </>
@@ -504,19 +507,13 @@ export default function MilestonesPanel({ project, disabled }) {
       code: `M${milestones.length + 1}`,
       range: newMilestoneRange,
       siblingNames: milestones.map((m) => m.name),
-      withDates: true,
+      withDates: false,
       onSave: (values) => {
         dispatch({ type: 'addMilestone', values })
         close()
       },
     })
 
-  // TEMPORARY: see milestoneSample.js
-  const loadSample = () => {
-    const sample = sampleSchedule()
-    dispatch({ type: 'replaceAll', milestones: sample })
-    setExpanded(new Set(sample.map((m) => m.id)))
-  }
 
   const actions = {
     addStage: (row, code) => {
@@ -550,7 +547,7 @@ export default function MilestonesPanel({ project, disabled }) {
         item: m,
         range: milestoneRange(milestones, m),
         siblingNames: namesExcept(milestones, m.id),
-        withDates: m.stages.length === 0,
+        withDates: false,
         onSave: (values) => {
           dispatch({ type: 'updateMilestone', id: m.id, values })
           close()
@@ -610,7 +607,10 @@ export default function MilestonesPanel({ project, disabled }) {
       />
 
       {milestones.length === 0 ? (
-        <EmptySchedule disabled={disabled} onAdd={addMilestone} onLoadSample={loadSample} />
+        <EmptySchedule
+          disabled={disabled}
+          onAdd={addMilestone}
+        />
       ) : (
         <>
           {/* Summary */}
@@ -655,13 +655,7 @@ export default function MilestonesPanel({ project, disabled }) {
                 {allOpen ? 'Collapse all' : 'Expand all'}
               </WbButton>
               {!disabled && (
-                <WbButton
-                  size="sm"
-                  onClick={addMilestone}
-                  disabled={!milestoneRoom}
-                  title={milestoneRoom ? undefined : 'All 100% is given to milestones. Lower a milestone\'s weightage to add another.'}
-                  className="disabled:cursor-not-allowed disabled:opacity-50"
-                >
+                <WbButton size="sm" onClick={addMilestone}>
                   <Plus size={12} aria-hidden="true" /> Add milestone
                 </WbButton>
               )}

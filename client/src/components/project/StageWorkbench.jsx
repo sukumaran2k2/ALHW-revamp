@@ -72,14 +72,14 @@ export default function StageWorkbench({
               </span>
               {/* {project && <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold"> {projectStageOf(stages, currentKey) || `${currentKey}`}</span>} */}
               {project && (
-  <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">
-    {stages?.find(
-      (stage) => Number(stage.id ?? stage.stage_id) === Number(project.currentStageId ?? project.current_stage_id)
-    )?.stage_name || stages?.find(
-      (stage) => Number(stage.id ?? stage.stage_id) === Number(project.currentStageId ?? project.current_stage_id)
-    )?.name || ''}
-  </span>
-)}
+                <span className="rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold">
+                  {stages?.find(
+                    (stage) => Number(stage.id ?? stage.stage_id) === Number(project.currentStageId ?? project.current_stage_id)
+                  )?.stage_name || stages?.find(
+                    (stage) => Number(stage.id ?? stage.stage_id) === Number(project.currentStageId ?? project.current_stage_id)
+                  )?.name || ''}
+                </span>
+              )}
               {statusBadge && <span className="inline-flex rounded-full bg-white p-0.5 shadow-sm">{statusBadge}</span>}
             </div>
             <h1 className="text-base font-bold leading-snug sm:text-lg">{project?.name ?? 'Add Project'}</h1>
