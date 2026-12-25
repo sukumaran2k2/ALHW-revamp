@@ -2,6 +2,9 @@
 @import "tailwindcss";
 @import "./styles/palette.css";
 
+/* dark: follows the app's theme toggle (<html data-theme="dark">), not the OS setting */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root {
   font-family: var(--font-sans);
   color-scheme: light;

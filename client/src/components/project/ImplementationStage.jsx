@@ -5,7 +5,6 @@ import {
   Gauge,
   IndianRupee,
   Plus,
-  Save,
   Target,
 } from 'lucide-react'
 import { Alert } from '../ui'
@@ -16,7 +15,8 @@ import { formatDate } from '../../lib/format'
 import { financialYears, todayIso } from '../../lib/projectWorkflow'
 import { useMasters, withCurrent } from '../../stores/useMasterStore'
 import { rowCode } from './projectFiles'
-import { HighlightCard, Modal, RowActions, SectionHeader, SelectInput, WbButton, WbField, WbTable, wbInput } from './workbenchUi'
+import MilestonesPanel from './MilestonesPanel'
+import { Modal, RowActions, SectionHeader, SelectInput, WbButton, WbField, WbTable, wbInput } from './workbenchUi'
 
 const TABS = [
   { key: 'milestones', label: 'Milestone & Delay', icon: Target },
@@ -139,141 +139,7 @@ function useServerList({ project, records, updateRecords }, list) {
   }
 }
 
-// ── Progress card (saved to the server) ───────────────────────
-function ProgressCard({ project, financialProgress, saveProject, disabled }) {
-  const [form, setForm] = useState({
-    physicalProgress: project.physicalProgress ?? '',
-  })
-
-  const [status, setStatus] = useState({ type: null, text: '' })
-  const [busy, setBusy] = useState(false)
-
-  const pct = (key) => (id) => (
-    <input
-      id={id}
-      type="number"
-      min="0"
-      max="100"
-      step="1"
-      value={form[key]}
-      onChange={(e) =>
-        setForm({ ...form, [key]: e.target.value })
-      }
-      disabled={disabled}
-      className={`${wbInput} bg-ivory`}
-    />
-  )
-  const save = async () => {
-    for (const key of ['physicalProgress']) {
-      const v = num(form[key])
-      if (v !== null && !(v >= 0 && v <= 100)) return setStatus({ type: 'error', text: 'Progress must be between 0 and 100.' })
-    }
-    setBusy(true)
-    try {
-      await saveProject(form)
-      setStatus({ type: 'success', text: 'Progress saved.' })
-    } catch (e) {
-      setStatus({ type: 'error', text: e.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <HighlightCard>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
-        Overall progress
-      </p>
-
-      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]">
-        <WbField label="Physical Progress (%)">
-          {pct('physicalProgress')}
-        </WbField>
-
-        {!disabled && (
-          // <WbButton variant="success" onClick={save} disabled={busy}>
-          //   <Save size={13} aria-hidden="true" /> {busy ? 'Saving…' : 'Save Progress'}
-          // </WbButton>
-        <div className="flex items-center gap-2">
-          <div className="w-4/12">
-            <WbButton
-              variant="success"
-              size="sm"
-              onClick={save}
-              disabled={busy}
-            >
-              <Save size={13} />
-              {busy ? 'Saving…' : 'Save Progress'}
-            </WbButton>
-          </div>
-        </div>
-        )}
-      </div>
-      <Alert type={status.type ?? 'info'}>{status.text}</Alert>
-    </HighlightCard>
-  )
-}
-
 // ── Tabs ──────────────────────────────────────────────────────
-
-function MilestonesTab(props) {
-  const { disabled } = props
-  const list = useServerList(props, 'activities')
-  const [editing, setEditing] = useState(null)
-  return (
-    <div className="space-y-4">
-      <SectionHeader
-        icon={Target}
-        title="Milestone & Delay"
-        subtitle="Monthly expenditure details (April – March)"
-        actions={!disabled && <WbButton onClick={() => setEditing({})}><Plus size={13} aria-hidden="true" /> Add Activity</WbButton>}
-      />
-      <Alert type="error">{list.error}</Alert>
-      <WbTable
-        rows={list.items}
-        empty="No activities added yet."
-        columns={[
-          { key: 'sl', label: 'Sl. No.', render: (_, i) => i + 1 },
-          { key: 'id', label: 'Activity ID', render: (r) => <span className="font-mono">{rowCode('ACT', r.id)}</span> },
-          { key: 'activity', label: 'Activity', render: (r) => <span className="text-ink">{r.activity}</span> },
-          { key: 'start', label: 'Start Date', render: (r) => formatDate(r.startDate) },
-          { key: 'end', label: 'End Date', render: (r) => formatDate(r.endDate) },
-          { key: 'revisedStart', label: 'Revised Start Date', render: (r) => formatDate(r.revisedStartDate) },
-          { key: 'revisedEnd', label: 'Revised End Date', render: (r) => formatDate(r.revisedEndDate) },
-          { key: 'progress', label: 'Progress', render: (r) => (num(r.progress) === null ? '-' : `${r.progress}%`) },
-          { key: 'a', label: 'Actions', render: (r) => <RowActions disabled={disabled} onEdit={() => setEditing(r)} onDelete={() => list.remove(r, `activity "${r.activity}"`)} /> },
-        ]}
-      />
-      {editing && (
-        <RowModal
-          title={editing.id ? 'Edit Activity' : 'Add Activity'}
-          initial={editing}
-          fields={[
-            { key: 'activity', label: 'Activity', required: true, wide: true },
-            { key: 'startDate', label: 'Start Date', type: 'date', required: true },
-            { key: 'endDate', label: 'End Date', type: 'date', required: true },
-            { key: 'revisedStartDate', label: 'Revised Start Date', type: 'date' },
-            { key: 'revisedEndDate', label: 'Revised End Date', type: 'date' },
-            { key: 'progress', label: 'Progress (%)', type: 'number', min: 0, max: 100, step: 1 },
-          ]}
-          validate={(f) =>
-            f.endDate < f.startDate
-              ? 'The end date cannot be before the start date.'
-              : f.revisedStartDate && f.revisedEndDate && f.revisedEndDate < f.revisedStartDate
-                ? 'The revised end date cannot be before the revised start date.'
-                : num(f.progress) !== null && !(num(f.progress) >= 0 && num(f.progress) <= 100)
-                  ? 'Progress must be between 0 and 100.'
-                  : null
-          }
-          onSave={async (f) => {
-            await list.save(f)
-            setEditing(null)
-          }}
-          onClose={() => setEditing(null)}
-        />
-      )}
-    </div>
-  )
-}
 
 function ExpenditureTab(props) {
   const { project, disabled, financialProgress } = props
@@ -475,13 +341,6 @@ export default function ImplementationStage(props) {
         subtitle={`Progress of the work as on ${formatDate(todayIso())}`}
       />
 
-      <ProgressCard
-        project={props.project}
-        financialProgress={financialProgress}
-        saveProject={props.saveProject}
-        disabled={props.disabled}
-      />
-
       <div
         role="tablist"
         aria-label="Implementation sections"
@@ -519,7 +378,7 @@ export default function ImplementationStage(props) {
         })}
       </div>
 
-      {tab === 'milestones' && <MilestonesTab {...props} />}
+      {tab === 'milestones' && <MilestonesPanel project={props.project} disabled={props.disabled} />}
 
       {/* {tab === 'expenditure' && <ExpenditureTab {...props} />} */}
       {tab === 'expenditure' && (

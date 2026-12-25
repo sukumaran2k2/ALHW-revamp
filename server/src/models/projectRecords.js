@@ -80,6 +80,90 @@ const ProjectSubstage = sequelize.define(
   options('tbl_project_substage', [{ name: 'tbl_project_substage_project_substage_id', unique: true, fields: ['project_id', 'substage_id'] }])
 )
 
+// Main milestone created by the user
+const ProjectMilestone = sequelize.define(
+  'ProjectMilestone',
+  {
+    id: id(),
+    projectId: projectId(),
+
+    milestoneName: {
+      type: DataTypes.STRING(1000),
+      allowNull: false,
+    },
+
+    // Original allocated weightage; never overwritten by progress
+    weightage: decimal('weightage', 10, 2),
+
+    sortOrder: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+
+    status: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+
+    createdBy: userRef(),
+    updatedBy: userRef(),
+  },
+  options('tbl_project_milestone', [
+    {
+      name: 'tbl_project_milestone_project_id',
+      fields: ['project_id'],
+    },
+  ])
+)
+
+// User-created sub-stages under each milestone
+const ProjectMilestoneStage = sequelize.define(
+  'ProjectMilestoneStage',
+  {
+    id: id(),
+
+    milestoneId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+    },
+
+    milestoneSubStageName: {
+      type: DataTypes.STRING(1000),
+      allowNull: false,
+    },
+
+    weightage: decimal('weightage', 10, 2),
+
+    targetStart: date(),
+    targetEnd: date(),
+    actualStart: date(),
+    actualEnd: date(),
+
+    sortOrder: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 1,
+    },
+
+    status: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+
+    createdBy: userRef(),
+    updatedBy: userRef(),
+  },
+  options('tbl_project_milestone_stage', [
+    {
+      name: 'tbl_project_milestone_stage_milestone_id',
+      fields: ['milestone_id'],
+    },
+  ])
+)
+
 // Milestone & Delay: activities of the work and their progress
 const ProjectActivity = sequelize.define(
   'ProjectActivity',
@@ -179,4 +263,6 @@ module.exports = {
   ProjectActivity,
   ProjectExpenditure,
   ProjectFile,
+  ProjectMilestone,
+  ProjectMilestoneStage,
 }

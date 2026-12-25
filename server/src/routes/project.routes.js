@@ -35,6 +35,36 @@ for (const list of ['activities', 'expenditures']) {
   router.delete(`/:id/${list}/:rowId`, records.deleteRow(list))
 }
 
+// Dynamic Milestone & Delay
+router.get('/:id/milestones', records.getMilestones)
+
+router.post('/:id/milestones', records.createMilestone)
+
+router.put(
+  '/:id/milestones/:milestoneId',
+  records.updateMilestone
+)
+
+router.delete(
+  '/:id/milestones/:milestoneId',
+  records.deleteMilestone
+)
+
+router.post(
+  '/:id/milestones/:milestoneId/stages',
+  records.createMilestoneStage
+)
+
+router.put(
+  '/:id/milestones/:milestoneId/stages/:stageId',
+  records.updateMilestoneStage
+)
+
+router.delete(
+  '/:id/milestones/:milestoneId/stages/:stageId',
+  records.deleteMilestoneStage
+)
+
 // Uploaded files: the body is the file itself (any content type; the
 // controller checks it), up to UPLOAD_MAX_MB
 router.post('/:id/files', express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES + 1 }), files.uploadFile)

@@ -23,6 +23,8 @@ const {
   ProjectActivity,
   ProjectExpenditure,
   ProjectFile,
+  ProjectMilestone,
+  ProjectMilestoneStage,
 } = records
 
 // Associations without database-level cascades: SQL Server refuses multiple
@@ -54,6 +56,43 @@ for (const [Model, as, userKey] of [
   Model.belongsTo(Project, { foreignKey: 'projectId', ...noCascade })
   Model.belongsTo(User, { foreignKey: userKey, as: 'user', ...noCascade })
 }
+
+// Project Milestone associations
+Project.hasMany(ProjectMilestone, {
+  foreignKey: 'projectId',
+  as: 'milestones',
+  ...noCascade,
+})
+
+ProjectMilestone.belongsTo(Project, {
+  foreignKey: 'projectId',
+  as: 'project',
+  ...noCascade,
+})
+
+ProjectMilestone.hasMany(ProjectMilestoneStage, {
+  foreignKey: 'milestoneId',
+  as: 'stages',
+  ...noCascade,
+})
+
+ProjectMilestoneStage.belongsTo(ProjectMilestone, {
+  foreignKey: 'milestoneId',
+  as: 'milestone',
+  ...noCascade,
+})
+
+ProjectMilestone.belongsTo(User, {
+  foreignKey: 'updatedBy',
+  as: 'user',
+  ...noCascade,
+})
+
+ProjectMilestoneStage.belongsTo(User, {
+  foreignKey: 'updatedBy',
+  as: 'user',
+  ...noCascade,
+})
 
 // Master tables
 masters.MmtIsland.belongsTo(masters.MmtIslandGroup, { foreignKey: 'islandGroupId', as: 'islandGroup', ...noCascade })

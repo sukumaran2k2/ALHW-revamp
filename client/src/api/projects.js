@@ -6,6 +6,29 @@ export const getProject = (id) => api.get(`/projects/${id}`)
 export const createProject = (details) => api.post('/projects', details)
 export const updateProject = (id, changes) => api.put(`/projects/${id}`, changes)
 
+// ── Dynamic Milestone & Delay ────────────────────────────────
+
+export const getProjectMilestones = (id) =>
+  api.get(`/projects/${id}/milestones`)
+
+export const createProjectMilestone = (id, data) =>
+  api.post(`/projects/${id}/milestones`, data)
+
+export const updateProjectMilestone = (id, milestoneId, data) =>
+  api.put(`/projects/${id}/milestones/${milestoneId}`, data)
+
+export const deleteProjectMilestone = (id, milestoneId) =>
+  api.delete(`/projects/${id}/milestones/${milestoneId}`)
+
+export const createMilestoneStage = (id, milestoneId, data) =>
+  api.post(`/projects/${id}/milestones/${milestoneId}/stages`, data)
+
+export const updateMilestoneStage = (id, milestoneId, stageId, data) =>
+  api.put(`/projects/${id}/milestones/${milestoneId}/stages/${stageId}`, data)
+
+export const deleteMilestoneStage = (id, milestoneId, stageId) =>
+  api.delete(`/projects/${id}/milestones/${milestoneId}/stages/${stageId}`)
+
 // ── Stage workbench records ───────────────────────────────────
 
 // { substages, costRevisions, dateRevisions, activities, expenditures, outcomes, files }
