@@ -84,7 +84,12 @@ const ProjectSubstage = sequelize.define(
 const ProjectMilestone = sequelize.define(
   'ProjectMilestone',
   {
-    id: id(),
+    id: {
+      type: DataTypes.INTEGER,
+      primaryKey: true,
+      autoIncrement: true,
+      field: 'milestone_id',
+    },
     projectId: projectId(),
 
     milestoneName: {
@@ -122,8 +127,12 @@ const ProjectMilestone = sequelize.define(
 const ProjectMilestoneStage = sequelize.define(
   'ProjectMilestoneStage',
   {
-    id: id(),
-
+    id: {
+      type: DataTypes.INTEGER,
+      primaryKey: true,
+      autoIncrement: true,
+      field: 'milestone_sub_stage_id',
+    },
     milestoneId: {
       type: DataTypes.INTEGER,
       allowNull: false,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -26,17 +26,23 @@ import {
   canAdd,
   daysBetween,
   fromHundredths,
-  loadSchedule,
   milestoneRange,
   near,
   num,
   pct,
   rollUp,
-  saveSchedule,
-  scheduleReducer,
   stageRange,
   statusOf,
 } from './milestoneModel'
+import {
+  getProjectMilestones,
+  createProjectMilestone,
+  updateProjectMilestone,
+  deleteProjectMilestone,
+  createMilestoneStage,
+  updateMilestoneStage,
+  deleteMilestoneStage,
+} from '../../api/projects'
 
 // Milestones of a project in two levels, after the contract's Schedule-H
 // ("Contract Price Weightages"):
@@ -435,42 +441,310 @@ function EmptySchedule({ disabled, onAdd }) {
 
 const namesExcept = (list, id) => list.filter((x) => x.id !== id).map((x) => x.name)
 
+
+const mapMilestonesFromApi = (rows = []) =>
+  rows.map((milestone) => ({
+    id: milestone.id,
+    name: milestone.milestoneName,
+    weightage: Number(milestone.weightage || 0),
+    stages: (milestone.stages || []).map((stage) => ({
+      id: stage.id,
+      name: stage.milestoneSubStageName,
+      weightage: Number(stage.weightage || 0),
+      targetStart: stage.targetStart || '',
+      targetEnd: stage.targetEnd || '',
+      actualStart: stage.actualStart || '',
+      actualEnd: stage.actualEnd || '',
+    })),
+  }))
+
 export default function MilestonesPanel({ project, disabled }) {
   const projectId = project?.id
-  const [milestones, dispatch] = useReducer(scheduleReducer, projectId, loadSchedule)
-  const [expanded, setExpanded] = useState(() => new Set(milestones.map((m) => m.id)))
+
+  // Database data
+  const [milestones, setMilestones] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [apiError, setApiError] = useState('')
+
+  const [expanded, setExpanded] = useState(new Set())
   const [filter, setFilter] = useState('all')
-  const [modal, setModal] = useState(null) // props for MilestoneItemModal, plus onSave
-  const [deleting, setDeleting] = useState(null) // props for DeleteDialog, plus onConfirm
+  const [modal, setModal] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+
   const today = todayIso()
 
+  // ── Load milestones from SQL Server ──────────────────────
+
+  const loadMilestonesFromDatabase = useCallback(async () => {
+    if (!projectId) {
+      setMilestones([])
+      setLoading(false)
+      return false
+    }
+
+    try {
+      setLoading(true)
+      setApiError('')
+
+      const response = await getProjectMilestones(projectId)
+
+      const rows =
+        response?.data?.milestones ??
+        response?.milestones ??
+        []
+
+      const mapped = mapMilestonesFromApi(rows)
+
+      setMilestones(mapped)
+
+      // Expand all milestones when loading the project
+      setExpanded(new Set(mapped.map((m) => m.id)))
+
+      return true
+    } catch (error) {
+      console.error('Load milestones error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to load milestones from database.'
+      )
+
+      setMilestones([])
+      return false
+    } finally {
+      setLoading(false)
+    }
+  }, [projectId])
+
   useEffect(() => {
-    saveSchedule(projectId, milestones)
-  }, [projectId, milestones])
+    loadMilestonesFromDatabase()
+  }, [loadMilestonesFromDatabase])
+
+  // ── Add milestone ────────────────────────────────────────
+
+  const handleAddMilestone = async (values) => {
+    try {
+      setSaving(true)
+      setApiError('')
+
+      await createProjectMilestone(projectId, {
+        milestoneName: values.name,
+        weightage: values.weightage,
+      })
+
+      await loadMilestonesFromDatabase()
+      return true
+    } catch (error) {
+      console.error('Add milestone error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to add milestone.'
+      )
+
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Update milestone ─────────────────────────────────────
+
+  const handleUpdateMilestone = async (milestoneId, values) => {
+    try {
+      setSaving(true)
+      setApiError('')
+
+      await updateProjectMilestone(projectId, milestoneId, {
+        milestoneName: values.name,
+        weightage: values.weightage,
+      })
+
+      await loadMilestonesFromDatabase()
+      return true
+    } catch (error) {
+      console.error('Update milestone error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to update milestone.'
+      )
+
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Delete milestone ─────────────────────────────────────
+
+  const handleDeleteMilestone = async (milestoneId) => {
+    try {
+      setSaving(true)
+      setApiError('')
+
+      await deleteProjectMilestone(projectId, milestoneId)
+
+      await loadMilestonesFromDatabase()
+      return true
+    } catch (error) {
+      console.error('Delete milestone error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to delete milestone.'
+      )
+
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Add stage ────────────────────────────────────────────
+
+  const handleAddStage = async (milestoneId, values) => {
+    try {
+      setSaving(true)
+      setApiError('')
+
+      await createMilestoneStage(projectId, milestoneId, {
+        milestoneSubStageName: values.name,
+        weightage: values.weightage,
+        targetStart: values.targetStart || null,
+        targetEnd: values.targetEnd || null,
+        actualStart: values.actualStart || null,
+        actualEnd: values.actualEnd || null,
+      })
+
+      await loadMilestonesFromDatabase()
+      return true
+    } catch (error) {
+      console.error('Add stage error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to add stage.'
+      )
+
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Update stage ─────────────────────────────────────────
+
+  const handleUpdateStage = async (milestoneId, stageId, values) => {
+    try {
+      setSaving(true)
+      setApiError('')
+
+      await updateMilestoneStage(projectId, milestoneId, stageId, {
+        milestoneSubStageName: values.name,
+        weightage: values.weightage,
+        targetStart: values.targetStart || null,
+        targetEnd: values.targetEnd || null,
+        actualStart: values.actualStart || null,
+        actualEnd: values.actualEnd || null,
+      })
+
+      await loadMilestonesFromDatabase()
+      return true
+    } catch (error) {
+      console.error('Update stage error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to update stage.'
+      )
+
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Delete stage ─────────────────────────────────────────
+
+  const handleDeleteStage = async (milestoneId, stageId) => {
+    try {
+      setSaving(true)
+      setApiError('')
+
+      await deleteMilestoneStage(projectId, milestoneId, stageId)
+
+      await loadMilestonesFromDatabase()
+      return true
+    } catch (error) {
+      console.error('Delete stage error:', error)
+
+      setApiError(
+        error?.response?.data?.message ||
+        'Unable to delete stage.'
+      )
+
+      return false
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // ── Existing calculations ───────────────────────────────
 
   const rolled = useMemo(
     () =>
       milestones.map((m) => {
-        const stages = m.stages.map((s) => ({ ...s, status: statusOf(s, today) }))
-        return { ...rollUp({ ...m, stages }, today), stages }
+        const stages = m.stages.map((s) => ({
+          ...s,
+          status: statusOf(s, today),
+        }))
+
+        return {
+          ...rollUp({ ...m, stages }, today),
+          stages,
+        }
       }),
     [milestones, today]
   )
 
   const totals = useMemo(() => {
-    const stages = rolled.flatMap((m) => (m.stages.length ? m.stages : [m]))
-    const itemWeight = rolled.reduce((s, m) => s + (num(m.weightage) ?? 0), 0)
-    const stageWeight = stages.reduce((s, x) => s + (num(x.weightage) ?? 0), 0)
-    const count = (fn) => stages.filter((x) => fn(x.status.key)).length
-    // Physical progress: the average of the milestones' progress
-    const progress = rolled.length ? rolled.reduce((s, m) => s + m.progress, 0) / rolled.length : 0
+    const stages = rolled.flatMap((m) =>
+      m.stages.length ? m.stages : [m]
+    )
+
+    const itemWeight = rolled.reduce(
+      (s, m) => s + (num(m.weightage) ?? 0),
+      0
+    )
+
+    const stageWeight = stages.reduce(
+      (s, x) => s + (num(x.weightage) ?? 0),
+      0
+    )
+
+    const count = (fn) =>
+      stages.filter((x) => fn(x.status.key)).length
+
+    const progress = rolled.length
+      ? rolled.reduce((s, m) => s + m.progress, 0) / rolled.length
+      : 0
+
     return {
       itemWeight,
       stageWeight,
       progress,
-      started: rolled.filter((m) => m.status.key !== 'notStarted').length,
-      milestonesDone: rolled.filter((m) => m.status.key === 'completed').length,
-      stageCount: rolled.reduce((s, m) => s + m.stages.length, 0),
+      started: rolled.filter(
+        (m) => m.status.key !== 'notStarted'
+      ).length,
+      milestonesDone: rolled.filter(
+        (m) => m.status.key === 'completed'
+      ).length,
+      stageCount: rolled.reduce(
+        (s, m) => s + m.stages.length,
+        0
+      ),
       completed: count(FILTERS[3].match),
       inProgress: count(FILTERS[2].match),
       delayed: count(FILTERS[1].match),
@@ -479,47 +753,86 @@ export default function MilestonesPanel({ project, disabled }) {
     }
   }, [rolled])
 
-  // Rows to show: the filter picks stages; a milestone shows if it or a stage matches
+  // ── Filtered rows ────────────────────────────────────────
+
   const rows = useMemo(() => {
     const f = FILTERS.find((x) => x.key === filter)
+
     return rolled
       .map((m, mi) => ({
         m,
         code: `M${mi + 1}`,
         stageRoom: canAdd(stageRange(m)),
-        stages: m.stages.map((s, i) => ({ s, i })).filter(({ s }) => !f.match || f.match(s.status.key)),
+        stages: m.stages
+          .map((s, i) => ({ s, i }))
+          .filter(({ s }) => !f.match || f.match(s.status.key)),
       }))
-      .filter(({ m, stages }) => !f.match || stages.length > 0 || (!m.stages.length && f.match(m.status.key)))
+      .filter(
+        ({ m, stages }) =>
+          !f.match ||
+          stages.length > 0 ||
+          (!m.stages.length && f.match(m.status.key))
+      )
   }, [rolled, filter])
 
   const newMilestoneRange = milestoneRange(milestones)
   const milestoneRoom = canAdd(newMilestoneRange)
 
-  const toggle = (id) => setExpanded((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const expand = (id) => setExpanded((s) => new Set(s).add(id))
-  const allOpen = rolled.every((m) => !m.stages.length || expanded.has(m.id))
+  const toggle = (id) =>
+    setExpanded((s) => {
+      const n = new Set(s)
+      n.has(id) ? n.delete(id) : n.add(id)
+      return n
+    })
+
+  const expand = (id) =>
+    setExpanded((s) => new Set(s).add(id))
+
+  const allOpen = rolled.every(
+    (m) => !m.stages.length || expanded.has(m.id)
+  )
+
   const close = () => setModal(null)
+
   const find = (id) => milestones.find((m) => m.id === id)
 
-  const addMilestone = () =>
+  const namesExcept = (list, id) =>
+    list.filter((x) => x.id !== id).map((x) => x.name)
+
+  // ── Add milestone modal ──────────────────────────────────
+
+  const addMilestone = () => {
+    if (disabled || saving) return
+
     setModal({
       kind: 'milestone',
       code: `M${milestones.length + 1}`,
       range: newMilestoneRange,
       siblingNames: milestones.map((m) => m.name),
       withDates: false,
-      onSave: (values) => {
-        dispatch({ type: 'addMilestone', values })
-        close()
+
+      onSave: async (values) => {
+        const success = await handleAddMilestone(values)
+
+        if (success) {
+          close()
+        }
       },
     })
+  }
 
+  // ── Table actions ───────────────────────────────────────
 
   const actions = {
     addStage: (row, code) => {
+      if (disabled || saving) return
+
       const m = find(row.id)
+      if (!m) return
+
       const first = m.stages.length === 0
       const ownDates = first && DATE_KEYS.some((k) => m[k])
+
       setModal({
         kind: 'stage',
         code: `${code}.${m.stages.length + 1}`,
@@ -527,20 +840,38 @@ export default function MilestonesPanel({ project, disabled }) {
         range: stageRange(m),
         siblingNames: m.stages.map((s) => s.name),
         withDates: true,
-        // The first stage takes over the milestone's own dates
-        initial: ownDates ? Object.fromEntries(DATE_KEYS.map((k) => [k, m[k]])) : undefined,
-        notice: first
-          ? `Once ${code} has stages, its dates and status come from them${ownDates ? `; ${code}'s own dates are filled in below` : ''}.`
+
+        initial: ownDates
+          ? Object.fromEntries(
+              DATE_KEYS.map((k) => [k, m[k]])
+            )
           : undefined,
-        onSave: (values) => {
-          dispatch({ type: 'addStage', milestoneId: m.id, values })
-          expand(m.id)
-          close()
+
+        notice: first
+          ? `Once ${code} has stages, its dates and status come from them${
+              ownDates
+                ? `; ${code}'s own dates are filled in below`
+                : ''
+            }.`
+          : undefined,
+
+        onSave: async (values) => {
+          const success = await handleAddStage(m.id, values)
+
+          if (success) {
+            expand(m.id)
+            close()
+          }
         },
       })
     },
+
     editMilestone: (row, code) => {
+      if (disabled || saving) return
+
       const m = find(row.id)
+      if (!m) return
+
       setModal({
         kind: 'milestone',
         code,
@@ -548,26 +879,45 @@ export default function MilestonesPanel({ project, disabled }) {
         range: milestoneRange(milestones, m),
         siblingNames: namesExcept(milestones, m.id),
         withDates: false,
-        onSave: (values) => {
-          dispatch({ type: 'updateMilestone', id: m.id, values })
-          close()
+
+        onSave: async (values) => {
+          const success = await handleUpdateMilestone(m.id, values)
+
+          if (success) {
+            close()
+          }
         },
       })
     },
-    removeMilestone: (row, code) =>
+
+    removeMilestone: (row, code) => {
+      if (disabled || saving) return
+
       setDeleting({
         kind: 'milestone',
         code,
         item: row,
         stages: row.stages,
-        onConfirm: () => {
-          dispatch({ type: 'removeMilestone', id: row.id })
-          setDeleting(null)
+
+        onConfirm: async () => {
+          const success = await handleDeleteMilestone(row.id)
+
+          if (success) {
+            setDeleting(null)
+          }
         },
-      }),
+      })
+    },
+
     editStage: (stage, row, sCode, code) => {
+      if (disabled || saving) return
+
       const m = find(row.id)
+      if (!m) return
+
       const s = m.stages.find((x) => x.id === stage.id)
+      if (!s) return
+
       setModal({
         kind: 'stage',
         code: sCode,
@@ -576,27 +926,62 @@ export default function MilestonesPanel({ project, disabled }) {
         range: stageRange(m, s),
         siblingNames: namesExcept(m.stages, s.id),
         withDates: true,
-        onSave: (values) => {
-          dispatch({ type: 'updateStage', milestoneId: m.id, id: s.id, values })
-          close()
+
+        onSave: async (values) => {
+          const success = await handleUpdateStage(
+            m.id,
+            s.id,
+            values
+          )
+
+          if (success) {
+            close()
+          }
         },
       })
     },
-    removeStage: (stage, row, sCode) =>
+
+    removeStage: (stage, row, sCode) => {
+      if (disabled || saving) return
+
       setDeleting({
         kind: 'stage',
         code: sCode,
         item: stage,
-        parent: { code: sCode.split('.')[0], name: row.name, weightage: row.weightage },
-        onConfirm: () => {
-          dispatch({ type: 'removeStage', milestoneId: row.id, id: stage.id })
-          setDeleting(null)
+        parent: {
+          code: sCode.split('.')[0],
+          name: row.name,
+          weightage: row.weightage,
         },
-      }),
+
+        onConfirm: async () => {
+          const success = await handleDeleteStage(
+            row.id,
+            stage.id
+          )
+
+          if (success) {
+            setDeleting(null)
+          }
+        },
+      })
+    },
   }
 
-  const filterCount = { all: totals.units, delayed: totals.delayed, progress: totals.inProgress, completed: totals.completed, notStarted: totals.notStarted }
-  const unallocated = Math.max(0, fromHundredths(newMilestoneRange.max))
+  const filterCount = {
+    all: totals.units,
+    delayed: totals.delayed,
+    progress: totals.inProgress,
+    completed: totals.completed,
+    notStarted: totals.notStarted,
+  }
+
+  const unallocated = Math.max(
+    0,
+    fromHundredths(newMilestoneRange.max)
+  )
+
+  // ── Render ───────────────────────────────────────────────
 
   return (
     <div className="space-y-4">
@@ -606,7 +991,17 @@ export default function MilestonesPanel({ project, disabled }) {
         subtitle="Milestones (items) with their stages for payment, as in the contract price weightage schedule"
       />
 
-      {milestones.length === 0 ? (
+      {apiError && (
+        <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-700">
+          {apiError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-xl border border-ink/10 bg-ivory px-6 py-12 text-center text-sm text-ink-faint">
+          Loading milestones...
+        </div>
+      ) : milestones.length === 0 ? (
         <EmptySchedule
           disabled={disabled}
           onAdd={addMilestone}
@@ -615,25 +1010,62 @@ export default function MilestonesPanel({ project, disabled }) {
         <>
           {/* Summary */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile icon={Target} label="Average physical progress" value={`${totals.progress.toFixed(2)}%`} sub={`Average of ${rolled.length} milestones · ${totals.started} started, ${totals.milestonesDone} completed`}>
+            <Tile
+              icon={Target}
+              label="Average physical progress"
+              value={`${totals.progress.toFixed(2)}%`}
+              sub={`Average of ${rolled.length} milestones · ${totals.started} started, ${totals.milestonesDone} completed`}
+            >
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/10">
-                <div className="h-full rounded-full bg-seal" style={{ width: `${Math.min(100, totals.progress)}%` }} />
+                <div
+                  className="h-full rounded-full bg-seal"
+                  style={{
+                    width: `${Math.min(100, totals.progress)}%`,
+                  }}
+                />
               </div>
             </Tile>
+
             <Tile
               icon={Layers}
               label="Weightage allocated"
               value={`${pct(totals.stageWeight)}%`}
-              sub={`Items ${pct(totals.itemWeight)}% · stages ${pct(totals.stageWeight)}%${unallocated > 0 ? ` · ${pct(unallocated)}% unallocated` : ''}`}
-              tone={near(totals.stageWeight, 100) && near(totals.itemWeight, 100) ? 'text-seal' : 'text-amber-600'}
+              sub={`Items ${pct(totals.itemWeight)}% · stages ${pct(totals.stageWeight)}%${
+                unallocated > 0
+                  ? ` · ${pct(unallocated)}% unallocated`
+                  : ''
+              }`}
+              tone={
+                near(totals.stageWeight, 100) &&
+                near(totals.itemWeight, 100)
+                  ? 'text-seal'
+                  : 'text-amber-600'
+              }
             />
-            <Tile icon={ListTree} label="Milestones" value={rolled.length} sub={`${totals.stageCount} stages for payment`} />
-            <Tile icon={AlertTriangle} label="Delayed" value={totals.delayed} sub={`${totals.completed} completed · ${totals.inProgress} in progress`} tone={totals.delayed ? 'text-red-600' : 'text-seal'} />
+
+            <Tile
+              icon={ListTree}
+              label="Milestones"
+              value={rolled.length}
+              sub={`${totals.stageCount} stages for payment`}
+            />
+
+            <Tile
+              icon={AlertTriangle}
+              label="Delayed"
+              value={totals.delayed}
+              sub={`${totals.completed} completed · ${totals.inProgress} in progress`}
+              tone={totals.delayed ? 'text-red-600' : 'text-seal'}
+            />
           </div>
 
           {/* Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter stages by status">
+            <div
+              className="flex flex-wrap gap-1.5"
+              role="group"
+              aria-label="Filter stages by status"
+            >
               {FILTERS.map((f) => (
                 <button
                   key={f.key}
@@ -641,22 +1073,53 @@ export default function MilestonesPanel({ project, disabled }) {
                   onClick={() => setFilter(f.key)}
                   aria-pressed={filter === f.key}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
-                    filter === f.key ? 'border-seal bg-seal text-cream' : 'border-ink/15 bg-ivory text-ink-dim hover:border-seal/40 hover:text-ink'
+                    filter === f.key
+                      ? 'border-seal bg-seal text-cream'
+                      : 'border-ink/15 bg-ivory text-ink-dim hover:border-seal/40 hover:text-ink'
                   }`}
                 >
                   {f.label}
-                  <span className={`tnum rounded-full px-1.5 text-[10px] ${filter === f.key ? 'bg-cream/20' : 'bg-ink/5'}`}>{filterCount[f.key]}</span>
+                  <span
+                    className={`tnum rounded-full px-1.5 text-[10px] ${
+                      filter === f.key
+                        ? 'bg-cream/20'
+                        : 'bg-ink/5'
+                    }`}
+                  >
+                    {filterCount[f.key]}
+                  </span>
                 </button>
               ))}
             </div>
+
             <div className="flex flex-wrap items-center gap-2">
-              <WbButton variant="secondary" size="sm" onClick={() => setExpanded(allOpen ? new Set() : new Set(rolled.map((m) => m.id)))}>
-                {allOpen ? <ChevronsDownUp size={12} aria-hidden="true" /> : <ChevronsUpDown size={12} aria-hidden="true" />}
+              <WbButton
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  setExpanded(
+                    allOpen
+                      ? new Set()
+                      : new Set(rolled.map((m) => m.id))
+                  )
+                }
+              >
+                {allOpen ? (
+                  <ChevronsDownUp size={12} aria-hidden="true" />
+                ) : (
+                  <ChevronsUpDown size={12} aria-hidden="true" />
+                )}
                 {allOpen ? 'Collapse all' : 'Expand all'}
               </WbButton>
+
               {!disabled && (
-                <WbButton size="sm" onClick={addMilestone}>
-                  <Plus size={12} aria-hidden="true" /> Add milestone
+                <WbButton
+                  size="sm"
+                  onClick={addMilestone}
+                  disabled={saving || !milestoneRoom}
+                >
+                  <Plus size={12} aria-hidden="true" />
+                  {saving ? 'Saving...' : 'Add milestone'}
                 </WbButton>
               )}
             </div>
@@ -674,8 +1137,20 @@ export default function MilestonesPanel({ project, disabled }) {
         </>
       )}
 
-      {modal && <MilestoneItemModal {...modal} onClose={close} />}
-      {deleting && <DeleteDialog {...deleting} onClose={() => setDeleting(null)} />}
+      {modal && (
+        <MilestoneItemModal
+          {...modal}
+          onClose={close}
+        />
+      )}
+
+      {deleting && (
+        <DeleteDialog
+          {...deleting}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </div>
   )
 }
+
