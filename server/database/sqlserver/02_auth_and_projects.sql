@@ -72,7 +72,6 @@ BEGIN
         cost                   DECIMAL(12,2)     NOT NULL,
         stage                  NVARCHAR(40)      NOT NULL,
         criticality            NVARCHAR(40)      NOT NULL CONSTRAINT DF_tbl_project_criticality DEFAULT (N'Not Available'),
-        location               NVARCHAR(150)     NULL,
         physical_progress      INT               NULL,
         financial_progress     INT               NULL,
         remarks                NVARCHAR(1000)    NULL,
