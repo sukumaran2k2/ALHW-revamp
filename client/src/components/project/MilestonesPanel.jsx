@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as XLSX from 'xlsx'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -15,6 +16,9 @@ import {
   Plus,
   Target,
   Trash2,
+  Download,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react'
 import { formatDate } from '../../lib/format'
 import { todayIso } from '../../lib/projectWorkflow'
@@ -262,7 +266,16 @@ function ScheduleView({ rows, expanded, toggle, disabled, actions, totals, empty
         {rows.map(({ m, code, stages, stageRoom }) => {
           const open = expanded.has(m.id)
           const hasStages = (m.stages ?? []).length > 0
-          const mismatch = hasStages && !near(m.stageWeight, num(m.weightage) ?? 0)
+          // const mismatch = hasStages && !near(m.stageWeight, num(m.weightage) ?? 0)
+          const stageRemaining = Math.max(
+            0,
+            (num(m.weightage) ?? 0) - (num(m.stageWeight) ?? 0)
+          )
+
+          const mismatch = !near(
+            m.stageWeight,
+            num(m.weightage) ?? 0
+          )
           return (
             <tbody key={m.id} className="border-t-2 border-ink/10 first-of-type:border-t-0">
               {/* Milestone row */}
@@ -294,12 +307,51 @@ function ScheduleView({ rows, expanded, toggle, disabled, actions, totals, empty
                       <ListTree size={10} aria-hidden="true" />
                       {hasStages ? `${m.stages.length} stage${m.stages.length > 1 ? 's' : ''} for payment` : 'No stages'}
                     </span>
-                    {mismatch && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300" title="The stages' weightages do not add up to the milestone's weightage">
-                        <AlertTriangle size={10} aria-hidden="true" />
-                        Stages total {pct(m.stageWeight)}% of {pct(m.weightage)}%
-                      </span>
-                    )}
+                    {mismatch ? (
+  <div
+    className="mt-1.5 inline-flex max-w-full items-center gap-1.5
+      whitespace-nowrap rounded-md
+      border border-amber-300/60 bg-amber-50
+      px-2 py-1 text-amber-900
+      dark:bg-amber-500/10 dark:text-amber-200"
+    title={`${pct(m.stageWeight)}% allocated, ${pct(stageRemaining)}% remaining`}
+  >
+    <AlertTriangle
+      size={11}
+      className="shrink-0"
+      aria-hidden="true"
+    />
+
+    <span className="text-[10px] font-bold">
+      Stage Allocation Pending
+    </span>
+
+    <span className="text-[10px] text-amber-600/70">|</span>
+
+    <span className="text-[10px] font-medium">
+      {pct(m.stageWeight)}% allocated
+    </span>
+
+    <span className="rounded bg-amber-200/70 px-1.5 py-0.5
+      text-[10px] font-bold text-amber-900
+      dark:bg-amber-400/20 dark:text-amber-200">
+      {pct(stageRemaining)}% left
+    </span>
+  </div>
+) : (
+  <div
+    className="mt-1.5 inline-flex items-center gap-1
+      whitespace-nowrap rounded-md
+      border border-emerald-300/50 bg-emerald-50
+      px-2 py-1 text-emerald-800
+      dark:bg-emerald-500/10 dark:text-emerald-200"
+  >
+    <CheckCircle2 size={11} className="shrink-0" />
+    <span className="text-[10px] font-semibold">
+      Stage allocation complete
+    </span>
+  </div>
+)}
                   </div>
                 </td>
                 <td className="px-3 py-3 text-right">
@@ -457,6 +509,52 @@ const mapMilestonesFromApi = (rows = []) =>
       actualEnd: stage.actualEnd || '',
     })),
   }))
+
+
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[ch])
+
+function getMilestoneExportRows(milestones) {
+  const result = []
+
+  milestones.forEach((m, mi) => {
+    const code = `M${mi + 1}`
+
+    result.push({
+      'S.No': code,
+      'Milestone / Stage for Payment': m.name,
+      'Weightage (%)': pct(m.weightage),
+      'Target Start': '-',
+      'Target End': '-',
+      'Actual Start': '-',
+      'Actual End': '-',
+      'Progress (%)': `${Number(m.progress ?? 0).toFixed(2)}%`,
+      'Status': STATUS[m.status.key]?.label ?? '-',
+    })
+
+    m.stages.forEach((s, si) => {
+      result.push({
+        'S.No': `${code}.${si + 1}`,
+        'Milestone / Stage for Payment': `   ${s.name}`,
+        'Weightage (%)': pct(s.weightage),
+        'Target Start': s.targetStart ? formatDate(s.targetStart) : '-',
+        'Target End': s.targetEnd ? formatDate(s.targetEnd) : '-',
+        'Actual Start': s.actualStart ? formatDate(s.actualStart) : '-',
+        'Actual End': s.actualEnd ? formatDate(s.actualEnd) : '-',
+        'Progress (%)': '-',
+        'Status': STATUS[s.status.key]?.label ?? '-',
+      })
+    })
+  })
+
+  return result
+}
 
 export default function MilestonesPanel({ project, disabled }) {
   const projectId = project?.id
@@ -976,9 +1074,163 @@ export default function MilestonesPanel({ project, disabled }) {
     notStarted: totals.notStarted,
   }
 
+  const [exportOpen, setExportOpen] = useState(false)
+
+  const exportTitle = `Milestone_Delay_${project?.projectCode || projectId}`
+
+  const handleExportExcel = () => {
+    const exportRows = getMilestoneExportRows(rolled)
+
+    const worksheet = XLSX.utils.json_to_sheet(exportRows)
+    const workbook = XLSX.utils.book_new()
+
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Milestones')
+
+    worksheet['!cols'] = [
+      { wch: 12 },
+      { wch: 55 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 18 },
+    ]
+
+    XLSX.writeFile(workbook, `${exportTitle}.xlsx`)
+
+    setExportOpen(false)
+  }
+
+  const handleExportPDF = () => {
+    const exportRows = getMilestoneExportRows(rolled)
+
+    const headers = Object.keys(exportRows[0] ?? {
+      'S.No': '',
+      'Milestone / Stage for Payment': '',
+      'Weightage (%)': '',
+      'Target Start': '',
+      'Target End': '',
+      'Actual Start': '',
+      'Actual End': '',
+      'Progress (%)': '',
+      'Status': '',
+    })
+
+    const tableHead = headers
+      .map((header) => `<th>${escapeHtml(header)}</th>`)
+      .join('')
+
+    const tableBody = exportRows
+      .map((row) => `
+        <tr>
+          ${headers.map((header) =>
+            `<td>${escapeHtml(row[header])}</td>`
+          ).join('')}
+        </tr>
+      `)
+      .join('')
+
+    const printWindow = window.open('', '_blank', 'width=1100,height=750')
+
+    if (!printWindow) {
+      setApiError('Please allow pop-ups to export PDF.')
+      return
+    }
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>${escapeHtml(exportTitle)}</title>
+          <style>
+            @page {
+              size: A4 landscape;
+              margin: 12mm;
+            }
+
+            body {
+              font-family: Arial, sans-serif;
+              font-size: 10px;
+              color: #222;
+            }
+
+            h2 {
+              color: #083B5C;
+              margin-bottom: 15px;
+            }
+
+            table {
+              width: 100%;
+              border-collapse: collapse;
+            }
+
+            th {
+              background: #083B5C;
+              color: white;
+              padding: 8px 5px;
+              text-align: left;
+            }
+
+            td {
+              padding: 7px 5px;
+              border: 1px solid #ddd;
+              vertical-align: top;
+            }
+
+            tr:nth-child(even) {
+              background: #f1f5f9;
+            }
+
+            thead {
+              display: table-header-group;
+            }
+
+            tr {
+              page-break-inside: avoid;
+            }
+          </style>
+        </head>
+
+        <body>
+          <h2>Milestone & Delay Report</h2>
+
+          <p>
+            Project: ${escapeHtml(project?.name || '-')}
+          </p>
+
+          <table>
+            <thead>
+              <tr>${tableHead}</tr>
+            </thead>
+
+            <tbody>
+              ${tableBody}
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `)
+
+    printWindow.document.close()
+    printWindow.focus()
+
+    printWindow.onload = () => {
+      printWindow.print()
+    }
+
+    setExportOpen(false)
+  }
+
   const unallocated = Math.max(
     0,
     fromHundredths(newMilestoneRange.max)
+  )
+
+  const mainAllocationRemaining = Math.max(
+    0,
+    100 - (num(totals.itemWeight) ?? 0)
   )
 
   // ── Render ───────────────────────────────────────────────
@@ -1059,6 +1311,83 @@ export default function MilestonesPanel({ project, disabled }) {
             />
           </div>
 
+          {/* Main milestone allocation note */}
+          {/* {mainAllocationRemaining > 0.009 ? (
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-300/60 bg-amber-50 px-3.5 py-3 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+              <AlertTriangle
+                size={15}
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+
+              <div className="min-w-0">
+                <p className="text-xs font-bold">
+                  Allocation Pending
+                </p>
+
+                <p className="mt-0.5 text-xs leading-relaxed">
+                  Only {pct(totals.itemWeight)}% of the total milestone
+                  allocation has been assigned.{' '}
+                  <strong>{pct(mainAllocationRemaining)}%</strong> is yet
+                  to be allocated.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2.5 rounded-lg border border-emerald-300/50 bg-emerald-50 px-3.5 py-3 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-bold">Allocation Complete</p>
+                <p className="mt-0.5 text-xs">
+                  All milestone weightage has been fully allocated.
+                </p>
+              </div>
+            </div>
+          )} */}
+          {/* Main milestone allocation note */}
+          {mainAllocationRemaining > 0.009 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+
+              <div className="flex min-w-0 items-center gap-2">
+                <AlertTriangle
+                  size={14}
+                  className="shrink-0"
+                  aria-hidden="true"
+                />
+
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold">
+                    Milestone Allocation Pending
+                  </p>
+
+                  <p className="text-[10px] leading-relaxed">
+                    Only {pct(totals.itemWeight)}% of the total milestone
+                    allocation has been assigned.{' '}
+                    <strong>{pct(mainAllocationRemaining)}%</strong> is yet to be allocated.
+                  </p>
+                </div>
+              </div>
+
+              <span className="shrink-0 rounded-full bg-amber-200/80 px-2.5 py-1 text-[10px] font-bold text-amber-900 dark:bg-amber-400/20 dark:text-amber-200">
+                {pct(mainAllocationRemaining)}% remaining
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300/50 bg-emerald-50 px-3 py-2 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
+
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={14} className="shrink-0" />
+                <p className="text-[11px] font-bold">
+                  Milestone Allocation Complete
+                </p>
+              </div>
+
+              <span className="rounded-full bg-emerald-200/70 px-2.5 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200">
+                100% allocated
+              </span>
+            </div>
+          )} 
+
           {/* Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -1093,6 +1422,46 @@ export default function MilestonesPanel({ project, disabled }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {/* Export dropdown */}
+<div className="relative">
+  <button
+    type="button"
+    onClick={() => setExportOpen((value) => !value)}
+    className="flex h-8 items-center gap-1.5 rounded border border-transparent px-3 text-xs font-semibold text-cream transition-opacity hover:opacity-90"
+    style={{
+      background:
+        'linear-gradient(90deg, var(--color-brown) 0%, var(--color-brown-deep) 100%)',
+    }}
+  >
+    <Download size={13} strokeWidth={1.8} />
+    Export
+    <ChevronDown size={11} strokeWidth={1.8} />
+  </button>
+
+  {exportOpen && (
+    <div className="absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-md border border-ink/10 bg-ivory py-1 shadow-lg">
+
+      <button
+        type="button"
+        onClick={handleExportExcel}
+        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs text-ink-dim hover:bg-slate/50 hover:text-ink"
+      >
+        <FileSpreadsheet size={14} className="text-emerald-600" />
+        Export Excel
+      </button>
+
+      <button
+        type="button"
+        onClick={handleExportPDF}
+        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-xs text-ink-dim hover:bg-slate/50 hover:text-ink"
+      >
+        <FileText size={14} className="text-red-600" />
+        Export PDF
+      </button>
+
+    </div>
+  )}
+</div>
               <WbButton
                 variant="secondary"
                 size="sm"
