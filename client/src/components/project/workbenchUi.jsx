@@ -392,7 +392,10 @@ export function SubStageTable({
                   className={`align-top ${i % 2 ? 'bg-slate/30' : 'bg-ivory'}`}
                 >
                   <td className="min-w-[210px] px-3 py-3">
-                    <p className="font-semibold text-ink">{row.name}</p>
+                    <p className="font-semibold text-ink">
+                      {row.name}
+                      {row.isMandatory && <span className="ml-0.5 text-red-500" title="Actual dates are required">*</span>}
+                    </p>
 
                     {row.notApplicableLabel && (
                       <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-dim">

@@ -56,6 +56,21 @@ const substagesOf = (substages, stages, stageKey) => {
     .filter((s) => s.id != null)
 }
 
+// Mandatory to leave tendering: the actual dates of these sub-stages, the Tech.
+// Sanction Cost and the Awarded Cost. Planned dates and other sub-stages are optional.
+const MANDATORY_TENDERING = ['Work Awarded / LOA Issued', 'Award of Contract', 'Contract Agreement Signed']
+
+// Ignores case and spacing, so "LOA Issued" still matches "loa issued"
+const nameKey = (name) => String(name ?? '').replace(/\s+/g, '').toLowerCase()
+
+// The mandatory sub-stages still without both actual dates
+const missingMandatory = (rows, value = {}) =>
+  MANDATORY_TENDERING.filter((name) => {
+    const row = rows.find((r) => nameKey(r.name) === nameKey(name))
+    const v = row && value[String(row.id)]
+    return !v?.actualStart || !v?.actualEnd || Boolean(v.notApplicable)
+  })
+
 // What the server takes for the given rows. Planned dates are sent only when
 // first entered: saved ones change with a revision.
 // What the server takes for the given rows.
@@ -258,8 +273,10 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const [techSanctionCost, setTechSanctionCost] = useState(project.techSanctionCost ?? '')
   const [awardedCost, setAwardedCost] = useState(project.awardedCost ?? '')
   const s = useStageStatus()
-  const canAdvance =
-    allDone(tenderingRows, table.value) && Number(techSanctionCost) > 0 && Number(awardedCost) > 0
+  const missing = missingMandatory(tenderingRows, table.value).map((name) => `${name} (actual dates)`)
+  if (!(Number(techSanctionCost) > 0)) missing.push('Tech. Sanction Cost (₹ Cr)')
+  if (!(Number(awardedCost) > 0)) missing.push('Awarded Cost (₹ Cr)')
+  const canAdvance = missing.length === 0
 
   const save = async () => {
     await table.save()
@@ -268,18 +285,21 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
 
   // These rows also take a cost
   const costInputs = {
-    'Tech. Sanction obtained': { label: 'Tech. Sanction Cost (₹ Cr)', value: techSanctionCost, onChange: setTechSanctionCost },
-    'Award of Contract': { label: 'Awarded Cost (₹ Cr)', value: awardedCost, onChange: setAwardedCost },
+    'Tech. Sanction obtained': { label: 'Tech. Sanction Cost (₹ Cr)', value: techSanctionCost, onChange: setTechSanctionCost, required: true },
+    'Award of Contract': { label: 'Awarded Cost (₹ Cr)', value: awardedCost, onChange: setAwardedCost, required: true },
   }
 
-  const rows = tenderingRows.map((r) => {
+  const mandatoryKeys = MANDATORY_TENDERING.map(nameKey)
+
+  const rows = tenderingRows.map((row) => {
+    const r = { ...row, isMandatory: mandatoryKeys.includes(nameKey(row.name)) }
     const cost = costInputs[r.name]
     if (!cost) return r
     return {
       ...r,
       extra: () => (
         <label className="mt-2 block text-[11px] font-semibold text-ink-dim">
-          {cost.label} <span className="text-red-500">*</span>
+          {cost.label} {cost.required && <span className="text-red-500">*</span>}
           <input
             type="number"
             min="0"
@@ -305,7 +325,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
         busy={s.busy}
         canAdvance={canAdvance}
         advanceLabel={`Submit & move to ${nextStage}`}
-        advanceHint="Enter the actual start and end dates of every applicable sub-stage, the tech. sanction cost and the awarded cost to move to implementation."
+        advanceHint={`Still required: ${missing.join(', ')}.`}
         onSave={() => s.run(save, 'Tendering details saved.')}
         onAdvance={() =>
           s.run(async () => {
