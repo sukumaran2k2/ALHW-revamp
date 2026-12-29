@@ -60,6 +60,16 @@ const substagesOf = (substages, stages, stageKey) => {
 // Sanction Cost and the Awarded Cost. Planned dates and other sub-stages are optional.
 const MANDATORY_TENDERING = ['Work Awarded / LOA Issued', 'Award of Contract', 'Contract Agreement Signed']
 
+// Tendering sub-stages that show the "Not Applicable" checkbox. The user's
+// choice is saved per project in tbl_project_substage.not_applicable.
+const CAN_BE_NOT_APPLICABLE = [
+  'Tender Document approved',
+  'Tender Notice Issued',
+  'Technical Evaluation completed',
+  'Financial Evaluation completed',
+  'Sanction of Competent Authority obtained for Award',
+]
+
 // Ignores case and spacing, so "LOA Issued" still matches "loa issued"
 const nameKey = (name) => String(name ?? '').replace(/\s+/g, '').toLowerCase()
 
@@ -233,7 +243,11 @@ function StageFooter({ disabled, isCurrent, busy, canAdvance, advanceLabel, adva
 
 export function PlanningStage({ disabled, isCurrent, onAdvance, ...props }) {
   const { stages, substages } = useMasters()
-  const rows = substagesOf(substages, stages, 'planning')
+  // Only DPR Preparation can be skipped in this stage
+  const rows = substagesOf(substages, stages, 'planning').map((row) => ({
+    ...row,
+    notApplicableLabel: nameKey(row.name) === nameKey('DPR Preparation') ? 'DPR Not Applicable' : null,
+  }))
   const nextStage = 'Under Tendering'
   const table = useSubstages(rows, props)
   const s = useStageStatus()
@@ -292,7 +306,12 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const mandatoryKeys = MANDATORY_TENDERING.map(nameKey)
 
   const rows = tenderingRows.map((row) => {
-    const r = { ...row, isMandatory: mandatoryKeys.includes(nameKey(row.name)) }
+    const canSkip = CAN_BE_NOT_APPLICABLE.some((name) => nameKey(name) === nameKey(row.name))
+    const r = {
+      ...row,
+      isMandatory: mandatoryKeys.includes(nameKey(row.name)),
+      notApplicableLabel: canSkip ? 'Not Applicable' : null,
+    }
     const cost = costInputs[r.name]
     if (!cost) return r
     return {

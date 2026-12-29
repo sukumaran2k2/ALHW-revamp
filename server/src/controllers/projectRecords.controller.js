@@ -162,11 +162,21 @@ exports.reviseCost = async (req, res) => {
 
 // ── Sub-stage dates (Prefeasibility / DPR, Tendering / Award) ─
 
+// Sub-stages that can be marked "Not Applicable"
+const CAN_BE_NOT_APPLICABLE = [
+  'DPR Preparation',
+  'Tender Document approved',
+  'Tender Notice Issued',
+  'Technical Evaluation completed',
+  'Financial Evaluation completed',
+  'Sanction of Competent Authority obtained for Award',
+]
+
 // master: the sub-stage's row of mmt_project_sub_stage
 function cleanSubstage(master, input) {
   const label = master.name
   const notApplicable = input.notApplicable === undefined ? undefined : Boolean(input.notApplicable)
-  if (notApplicable && !master.notApplicableLabel) throw badRequest(`${label} cannot be marked not applicable`)
+  if (notApplicable && !CAN_BE_NOT_APPLICABLE.includes(label)) throw badRequest(`${label} cannot be marked not applicable`)
 
   // Not applicable: no dates are needed, so they are cleared
   if (notApplicable) {

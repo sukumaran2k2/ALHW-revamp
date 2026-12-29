@@ -84,12 +84,6 @@ const MmtProjectSubstage = sequelize.define(
       defaultValue: 0,
       field: 'sort_order',
     },
-    // Text of the "Not Applicable" checkbox; empty = the sub-stage has none
-    notApplicableLabel: {
-      type: DataTypes.STRING(100),
-      allowNull: true,
-      field: 'not_applicable_label',
-    },
     status: {
       type: DataTypes.BOOLEAN,
       allowNull: false,

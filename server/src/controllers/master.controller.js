@@ -33,12 +33,7 @@ exports.listMasters = async (req, res) => {
     category: categories.find((c) => c.id === a.fundingCategoryId)?.name,
     })),
     stages: stages.map(({ id, name, projectStage }) => ({ id, name, projectStage })),
-    substages: substages.map(({ id, name, notApplicableLabel, stageId }) => ({
-  id,
-  name,
-  notApplicableLabel,
-  stageId,
-})),
+    substages: substages.map(({ id, name, stageId }) => ({ id, name, stageId })),
   })
 }
 
