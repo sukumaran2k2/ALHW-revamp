@@ -195,6 +195,25 @@ exports.exportProjects = async (req, res) => {
 `)
 const stageNames = new Map(stageRows.map((s) => [Number(s.stage_id), s.stage_name]))
 
+  const [physical] = await Project.sequelize.query(`
+    SELECT t.project_id, AVG(t.progress) AS progress
+    FROM (
+      SELECT m.project_id, m.milestone_id,
+             COALESCE(
+               SUM(CASE WHEN s.actual_end IS NOT NULL THEN s.weightage ELSE 0 END) * 100.0
+                 / NULLIF(SUM(s.weightage), 0),
+               0
+             ) AS progress
+      FROM tbl_project_milestone m
+      LEFT JOIN tbl_project_milestone_stage s ON s.milestone_id = m.milestone_id
+      GROUP BY m.project_id, m.milestone_id
+    ) t
+    GROUP BY t.project_id
+  `)
+  const physicalByProject = new Map(
+    physical.map((r) => [r.project_id, Math.round(Number(r.progress) * 100) / 100])
+  )
+
    res.json(
     projects.map((p) => {
       const data = p.get({ plain: true })
@@ -207,6 +226,7 @@ const stageNames = new Map(stageRows.map((s) => [Number(s.stage_id), s.stage_nam
       substages: byProject[p.id] ?? {},
       expenditureTillDate: spentTotal,
       // No awarded cost means there is nothing to divide by
+      physicalProgress: physicalByProject.get(p.id) ?? null,
       financialProgress: awarded > 0 ? Math.round(((spentTotal ?? 0) / awarded) * 10000) / 100 : null,
     }
   })

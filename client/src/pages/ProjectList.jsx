@@ -389,6 +389,7 @@ const EXPORT_COLUMNS = [
   ['Actual Completion Date', 24, (p) => toDate(p.actualCompletionDate)],
   ['Closure Cost (₹ Cr)', 20, (p) => toNumber(p.closureCost)],
   ['Expenditure till date (₹ Cr)', 30, (p) => toNumber(p.expenditureTillDate)],
+  ['Physical Progress (%)', 24, (p) => toNumber(p.physicalProgress)],
   ['Financial Progress (%)', 24, (p) => toNumber(p.financialProgress)],
 ]
 
