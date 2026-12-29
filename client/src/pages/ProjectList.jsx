@@ -372,11 +372,13 @@ const EXPORT_COLUMNS = [
   ['Project Name', 60, (p) => p.name],
   ['Project Reference Number', 28, (p) => p.referenceNumber],
   ['Project Cost (₹ Cr)', 20, (p) => toNumber(p.cost)],
+  ['Current Stage', 22, (p) => p.stageName],
   ['Expected Start Date', 20, (p) => toDate(p.expectedStartDate)],
   ['Expected End Date', 20, (p) => toDate(p.expectedEndDate)],
   ['Criticality', 14, (p) => p.criticality],
   ['Project Brief', 80, (p) => p.brief],
   ['Funding Agency Category', 26, (p) => p.fundingCategory],
+  ['Funding Agency', 26, (p) => p.fundingAgency],
   ['Plan', 20, (p) => p.plan],
   ['Division', 20, (p) => p.division],
   ['Department', 24, (p) => p.department],
@@ -387,7 +389,7 @@ const EXPORT_COLUMNS = [
   ['Actual Completion Date', 24, (p) => toDate(p.actualCompletionDate)],
   ['Closure Cost (₹ Cr)', 20, (p) => toNumber(p.closureCost)],
   ['Expenditure till date (₹ Cr)', 30, (p) => toNumber(p.expenditureTillDate)],
-  ['Physical Progress (%)', 24, (p) => toNumber(p.physicalProgress)],
+  ['Financial Progress (%)', 24, (p) => toNumber(p.financialProgress)],
 ]
 
 

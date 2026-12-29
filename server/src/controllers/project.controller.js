@@ -97,9 +97,7 @@ function cleanChanges(body = {}) {
     const value = optionalNumber(body[key], label, limits)
     if (value !== undefined) changes[key] = value
   }
-  // for (const key of ['physicalProgress', 'financialProgress']) {
-  //   if (typeof changes[key] === 'number') changes[key] = Math.round(changes[key])
-  // }
+  
   for (const [key, label] of Object.entries(DATE_FIELDS)) {
     const value = optionalDate(body[key], label)
     if (value !== undefined) changes[key] = value
@@ -160,8 +158,8 @@ exports.exportProjects = async (req, res) => {
   const projects = await Project.findAll({
     attributes: [
       'id', 'name', 'referenceNumber', 'cost', 'expectedStartDate', 'expectedEndDate',
-      'criticality', 'brief', 'fundingCategory', 'plan', 'division',
-      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost','awardedCost',
+      'criticality', 'brief', 'fundingCategory','fundingAgency', 'plan', 'division',
+      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost','awardedCost','currentStageId',
     ],
     order: [['id', 'ASC']],
   })
@@ -191,6 +189,11 @@ exports.exportProjects = async (req, res) => {
     GROUP BY project_id
   `)
   const spentByProject = new Map(spent.map((s) => [s.project_id, Number(s.total)]))
+  const [stageRows] = await Project.sequelize.query(`
+  SELECT stage_id, stage_name
+  FROM mmt_project_stage
+`)
+const stageNames = new Map(stageRows.map((s) => [Number(s.stage_id), s.stage_name]))
 
    res.json(
     projects.map((p) => {
@@ -199,16 +202,16 @@ exports.exportProjects = async (req, res) => {
       const awarded = Number(data.awardedCost)
 
       return {
-        ...data,
-        substages: byProject[p.id] ?? {},
-        expenditureTillDate: spentTotal,
-        // No awarded cost means there is nothing to divide by
-        physicalProgress: awarded > 0 ? Math.round(((spentTotal ?? 0) / awarded) * 10000) / 100 : null,
-      }
-    })
-  )
-}
-
+      ...data,
+      stageName: stageNames.get(Number(data.currentStageId)) ?? null, // add this
+      substages: byProject[p.id] ?? {},
+      expenditureTillDate: spentTotal,
+      // No awarded cost means there is nothing to divide by
+      financialProgress: awarded > 0 ? Math.round(((spentTotal ?? 0) / awarded) * 10000) / 100 : null,
+    }
+  })
+)
+} 
 exports.getProject = async (req, res) => {
   res.json(toResponse(await findProject(req.params.id)))
 }
