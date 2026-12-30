@@ -42,9 +42,13 @@ function ProjectIdCell({ row }) {
 function ProjectNameCell({ row }) {
   return (
     <div className="min-w-[220px] max-w-sm">
-      <span className="line-clamp-2 text-ink" title={row.name}>
+      <Link
+        to={`/projects/${row.id}/view`}
+        className="line-clamp-2 font-semibold text-seal underline-offset-2"
+        title={row.name}
+      >
         {row.name}
-      </span>
+      </Link>
       {row.pendingDropRequest && row.tabKey !== 'dropped' && (
         <span className="mt-1 inline-block">
           <StatusBadge tone="warning">Drop Requested</StatusBadge>

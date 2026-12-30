@@ -23,6 +23,7 @@ import LoginPage from './pages/LoginPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import MasterManagementPage from './pages/MasterManagementPage'
+import ProjectViewPage from './pages/ProjectViewPage'
 const IDLE_NOTICE = 'You were signed out after 20 minutes of inactivity.'
 
 // Renders the page only for the given roles; others go to the dashboard. The
@@ -101,6 +102,7 @@ function AppShell() {
                 }
               />
               <Route path="/projects/:id" element={<ProjectEditPage />} />
+              <Route path="projects/:id/view" element={<ProjectViewPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
