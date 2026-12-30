@@ -14,7 +14,6 @@
        tbl_project_cost_revision      every change of the project cost
        tbl_project_substage           Prefeasibility / DPR and Tendering / Award dates
                                       (planned and actual)
-       tbl_project_activity          Milestone & Delay
        tbl_project_expenditure        Expenditure Details (one row per month)
        tbl_project_outcome            Actual Outcomes
        tbl_project_file               uploaded documents, images and certificates
@@ -141,29 +140,6 @@ BEGIN
     );
     CREATE UNIQUE INDEX tbl_project_substage_project_substage ON dbo.tbl_project_substage (project_id, substage);
     PRINT 'Created table tbl_project_substage';
-END
-
--- Milestone & Delay. progress is a percentage.
-IF OBJECT_ID(N'dbo.tbl_project_activity', N'U') IS NULL
-BEGIN
-    CREATE TABLE dbo.tbl_project_activity (
-        id                 INT IDENTITY(1,1) NOT NULL,
-        project_id         INT               NOT NULL,
-        activity           NVARCHAR(500)     NOT NULL,
-        start_date         DATE              NOT NULL,
-        end_date           DATE              NOT NULL,
-        revised_start_date DATE              NULL,
-        revised_end_date   DATE              NULL,
-        progress           INT               NULL,
-        updated_by         INT               NULL,
-        created_at         DATETIME    NOT NULL,
-        updated_at         DATETIME    NOT NULL,
-        CONSTRAINT PK_tbl_project_activity PRIMARY KEY (id),
-        CONSTRAINT FK_tbl_project_activity_project FOREIGN KEY (project_id) REFERENCES dbo.tbl_project (id),
-        CONSTRAINT FK_tbl_project_activity_updated_by FOREIGN KEY (updated_by) REFERENCES dbo.tbl_user (user_id)
-    );
-    CREATE INDEX tbl_project_activity_project_id ON dbo.tbl_project_activity (project_id);
-    PRINT 'Created table tbl_project_activity';
 END
 
 -- Expenditure Details: one row per month. financial_year like 2026-27,
