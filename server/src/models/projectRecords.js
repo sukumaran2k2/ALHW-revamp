@@ -173,23 +173,6 @@ const ProjectMilestoneStage = sequelize.define(
   ])
 )
 
-// Milestone & Delay: activities of the work and their progress
-const ProjectActivity = sequelize.define(
-  'ProjectActivity',
-  {
-    id: id(),
-    projectId: projectId(),
-    activity: { type: DataTypes.STRING(500), allowNull: false },
-    startDate: date(false),
-    endDate: date(false),
-    revisedStartDate: date(),
-    revisedEndDate: date(),
-    progress: { type: DataTypes.INTEGER, allowNull: true },
-    updatedBy: userRef(),
-  },
-  options('tbl_project_activity', [{ name: 'tbl_project_activity_project_id', fields: ['project_id'] }])
-)
-
 // Expenditure booked per financial year and quarter (rupees crore)
 const ProjectExpenditure = sequelize.define(
   'ProjectExpenditure',
@@ -269,7 +252,6 @@ module.exports = {
   ProjectCostRevision,
   ProjectDateRevision,
   ProjectSubstage,
-  ProjectActivity,
   ProjectExpenditure,
   ProjectFile,
   ProjectMilestone,

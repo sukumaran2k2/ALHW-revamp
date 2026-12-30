@@ -105,8 +105,8 @@ async function dropRoleEnum(sequelize) {
 // projects no longer record the number of tender calls.
 // const REMOVED_TABLES = ['tbl_project_substage_revision', 'project_substage_revisions']
 const REMOVED_TABLES = [
-  'tbl_project_substage_revision',
-  'project_substage_revisions',
+  'tbl_project_substage_revision', 'project_substage_revisions', 
+  'tbl_project_activity', 'project_activities',
 ]
 
 const REMOVED_COLUMNS = [

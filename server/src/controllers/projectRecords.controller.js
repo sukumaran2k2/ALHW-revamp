@@ -4,7 +4,6 @@ const {
   ProjectCostRevision,
   ProjectDateRevision,
   ProjectSubstage,
-  ProjectActivity,
   ProjectExpenditure,
   ProjectFile,
   ProjectMilestone,
@@ -103,7 +102,6 @@ exports.getRecords = async (req, res) => {
     substages,
     costRevisions,
     dateRevisions,
-    activities,
     expenditures,
     files,
     milestones,
@@ -111,8 +109,10 @@ exports.getRecords = async (req, res) => {
     loadSubstages(project.id),
     loadCostRevisions(project.id),
     loadDateRevisions(project.id),
-    ProjectActivity.findAll({ where, order: [['id', 'ASC']] }),
-    ProjectExpenditure.findAll({ where, order: [['id', 'ASC']] }),
+    ProjectExpenditure.findAll({
+      where,
+      order: [['id', 'ASC']],
+    }),
     ProjectFile.findAll({
       where,
       include: fileIncludes,
@@ -125,12 +125,12 @@ exports.getRecords = async (req, res) => {
     substages,
     costRevisions,
     dateRevisions,
-    activities,
     expenditures,
     files: files.map(fileToResponse),
     milestones,
   })
 }
+
 
 function requireRemarks(body) {
   const remarks = requireString(body?.remarks, 'Remarks')
@@ -333,23 +333,6 @@ exports.reviseSubstageDates = async (req, res) => {
 }
 
 // ── Lists of the Under Implementation tabs ────────────────────
-
-function cleanActivity(body = {}) {
-  const row = {
-    activity: requireString(body.activity, 'Activity'),
-    startDate: requireDate(body.startDate, 'Start Date'),
-    endDate: requireDate(body.endDate, 'End Date'),
-    revisedStartDate: optionalDate(body.revisedStartDate, 'Revised Start Date') ?? null,
-    revisedEndDate: optionalDate(body.revisedEndDate, 'Revised End Date') ?? null,
-    progress: optionalNumber(body.progress, 'Progress', { min: 0, max: 100 }) ?? null,
-  }
-  if (row.activity.length > 500) throw badRequest('Activity must be at most 500 characters')
-  checkOrder(row.startDate, row.endDate, 'The end date cannot be before the start date')
-  checkOrder(row.revisedStartDate, row.revisedEndDate, 'The revised end date cannot be before the revised start date')
-  if (row.progress !== null) row.progress = Math.round(row.progress)
-  return row
-}
-
 const FINANCIAL_YEAR = /^(\d{4})-(\d{2})$/
 
 function cleanExpenditure(body = {}) {
@@ -514,8 +497,7 @@ const checkOutcomeMasters = (projectId, row) =>
   ])
 
 const LISTS = {
-  activities: { Model: ProjectActivity, clean: cleanActivity, label: 'Activity' },
-  expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditure }
+    expenditures: { Model: ProjectExpenditure, clean: cleanExpenditure, label: 'Expenditure', check: checkExpenditure }
 }
 
 

@@ -11,7 +11,6 @@ const masters = require('./masters')
 //   ProjectCostRevision,
 //   ProjectDateRevision,
 //   ProjectSubstage,
-//   ProjectActivity,
 //   ProjectExpenditure,
 //   ProjectOutcome,
 //   ProjectFile,
@@ -20,7 +19,6 @@ const {
   ProjectCostRevision,
   ProjectDateRevision,
   ProjectSubstage,
-  ProjectActivity,
   ProjectExpenditure,
   ProjectFile,
   ProjectMilestone,
@@ -48,7 +46,6 @@ for (const [Model, as, userKey] of [
   [ProjectCostRevision, 'costRevisions', 'revisedBy'],
   [ProjectDateRevision, 'dateRevisions', 'revisedBy'],
   [ProjectSubstage, 'substages', 'updatedBy'],
-  [ProjectActivity, 'activities', 'updatedBy'],
   [ProjectExpenditure, 'expenditures', 'updatedBy'],
   [ProjectFile, 'files', 'uploadedBy'],
 ]) {
