@@ -59,7 +59,10 @@ const Project = sequelize.define(
       defaultValue: 'Not Available',
     },
     physicalProgress: percent('physical_progress'),
-    financialProgress: percent('financial_progress'),
+    financialProgress: decimal('financialProgress', 12, 2, {
+    field: 'financial_progress',
+    validate: { min: 0, max: 100 },
+  }),
       remarks: {
       type: DataTypes.STRING(1000),
       allowNull: true,

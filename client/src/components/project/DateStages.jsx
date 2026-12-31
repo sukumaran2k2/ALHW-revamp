@@ -1,5 +1,5 @@
 // import { useState } from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ArrowRight, Award, ClipboardCheck, FileSearch, Save } from 'lucide-react'
 import { Alert } from '../ui'
 import { reviseSubstageDates, saveSubstages } from '../../api/projects'
@@ -120,9 +120,9 @@ function useSubstages(rows, { project, records, updateRecords }) {
   const saved = records.substages ?? {}
   const [value, setValue] = useState(saved)
 
-  useEffect(() => {
-    setValue(saved)
-  }, [records.substages])
+  // useEffect(() => {
+  //   setValue(saved)
+  // }, [records.substages])
   const apply = ({ substages }) => {
     updateRecords({ substages })
     setValue(substages)
