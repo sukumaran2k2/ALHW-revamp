@@ -92,13 +92,7 @@ const substagePayload = (rows, value, saved) =>
       const savedValue = saved[id] ?? {}
 
       // Actual dates being saved should not block planned dates.
-      const wasPlannedSaved = Boolean(
-        savedValue.plannedStart || savedValue.plannedEnd
-      )
-
-      const planned = wasPlannedSaved
-        ? []
-        : ['plannedStart', 'plannedEnd']
+     const planned = ['plannedStart', 'plannedEnd'].filter((field) => !savedValue[field])
 
       return [
         id,

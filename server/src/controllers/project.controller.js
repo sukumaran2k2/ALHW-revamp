@@ -400,35 +400,19 @@ exports.listDropRequests = async (req, res) => {
 }
 
 exports.decideDropRequest = async (req, res) => {
-const { decision, remarks } = req.body ?? {}
-      if (decision === 'approve') {
-      // Lock the project so it cannot be completed while we check it
-      await Project.sequelize.query(
-        'SELECT id FROM tbl_project WITH (UPDLOCK, HOLDLOCK) WHERE id = :id',
-        { replacements: { id: request.projectId }, transaction }
-      )
-      const target = await Project.findByPk(request.projectId, { transaction })
-      if (target?.currentStageId === CURRENT_STAGE.COMPLETION) {
-        throw conflict('A completed project cannot be dropped')
-      }
-      await Project.update(
-        { status: PROJECT_STATUS.DROPPED, updatedBy: req.user.id },
-        { where: { id: request.projectId }, transaction }
-      )
-    }
-const trimmedRemarks = typeof remarks === 'string' ? remarks.trim() : ''
+  const { decision, remarks } = req.body ?? {}
+  if (decision !== 'approve' && decision !== 'reject') throw badRequest('decision must be "approve" or "reject"')
+  const trimmedRemarks = typeof remarks === 'string' ? remarks.trim() : ''
   if (decision === 'reject' && !trimmedRemarks) throw badRequest('Give a reason for rejecting the request')
 
-const request = await DropRequest.findByPk(parseId(req.params.requestId, 'request id'))
-if (!request) throw notFound('Drop request not found')
+  const request = await DropRequest.findByPk(parseId(req.params.requestId, 'request id'))
+  if (!request) throw notFound('Drop request not found')
+  if (Number(request.requestedBy) === Number(req.user.id)) {
+    throw conflict('You cannot decide your own drop request')
+  }
 
-if (Number(request.requestedBy) === Number(req.user.id)) {
-  throw conflict('You cannot decide your own drop request')
-}
-
-await DropRequest.sequelize.transaction(async (transaction) => {
-    // Only a still-pending request changes, so two Admins deciding at the
-    // same moment cannot both succeed
+  await DropRequest.sequelize.transaction(async (transaction) => {
+    // Only a still-pending request changes
     const [changed] = await DropRequest.update(
       {
         status: decision === 'approve' ? DROP_REQUEST_STATUS.APPROVED : DROP_REQUEST_STATUS.REJECTED,
@@ -439,8 +423,16 @@ await DropRequest.sequelize.transaction(async (transaction) => {
       { where: { id: request.id, status: DROP_REQUEST_STATUS.PENDING }, transaction }
     )
     if (changed === 0) throw conflict('This request has already been decided')
-    // Only the approval drops the project; a rejected one stays active
+
     if (decision === 'approve') {
+      await Project.sequelize.query(
+        'SELECT id FROM tbl_project WITH (UPDLOCK, HOLDLOCK) WHERE id = :id',
+        { replacements: { id: request.projectId }, transaction }
+      )
+      const target = await Project.findByPk(request.projectId, { transaction })
+      if (target?.currentStageId === CURRENT_STAGE.COMPLETION) {
+        throw conflict('A completed project cannot be dropped')
+      }
       await Project.update(
         { status: PROJECT_STATUS.DROPPED, updatedBy: req.user.id },
         { where: { id: request.projectId }, transaction }

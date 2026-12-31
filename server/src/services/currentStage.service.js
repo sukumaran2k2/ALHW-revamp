@@ -58,9 +58,14 @@ async function updateCurrentStage(projectId, userId, transaction, targetStageId,
   }
 
   if (targetStageId === CURRENT_STAGE.IMPLEMENTATION) {
-    if (!stageDone('tendering')) {
-      throw badRequest('Complete all Tendering actual dates before submitting')
-    }
+    const key = (n) => String(n ?? '').replace(/\s+/g, '').toLowerCase()
+    const awardDone = ['Work Awarded / LOA Issued', 'Award of Contract', 'Contract Agreement Signed']
+      .every((name) => {
+        const m = masters.find((x) => key(x.name) === key(name))
+        const row = m && saved.get(Number(m.id))
+        return Boolean(row && !row.notApplicable && row.actualStart && row.actualEnd)
+      })
+    if (!awardDone) throw badRequest('Enter the actual dates of all award sub-stages')
 
     if (!(Number(project.techSanctionCost) > 0)) {
       throw badRequest('Enter Tech. Sanction Cost before moving to Implementation')
