@@ -288,7 +288,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
   const [awardedCost, setAwardedCost] = useState(project.awardedCost ?? '')
   const s = useStageStatus()
   const missing = missingMandatory(tenderingRows, table.value).map((name) => `${name} (actual dates)`)
-  if (!(Number(techSanctionCost) > 0)) missing.push('Tech. Sanction Cost (₹ Cr)')
+  // if (!(Number(techSanctionCost) > 0)) missing.push('Tech. Sanction Cost (₹ Cr)')
   if (!(Number(awardedCost) > 0)) missing.push('Awarded Cost (₹ Cr)')
   const canAdvance = missing.length === 0
 
@@ -299,7 +299,7 @@ export function TenderingStage({ disabled, isCurrent, onAdvance, ...props }) {
 
   // These rows also take a cost
   const costInputs = {
-    'Tech. Sanction obtained': { label: 'Tech. Sanction Cost (₹ Cr)', value: techSanctionCost, onChange: setTechSanctionCost, required: true },
+    'Tech. Sanction obtained': { label: 'Tech. Sanction Cost (₹ Cr)', value: techSanctionCost, onChange: setTechSanctionCost },
     'Award of Contract': { label: 'Awarded Cost (₹ Cr)', value: awardedCost, onChange: setAwardedCost, required: true },
   }
 
