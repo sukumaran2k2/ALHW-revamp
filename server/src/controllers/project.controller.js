@@ -289,19 +289,36 @@ exports.updateProject = async (req, res) => {
 
   checkExpectedDates(merged)
 
-  await Project.sequelize.transaction(async (transaction) => {
-    // Lock the project to prevent simultaneous stage submissions.
-    const lockedProject = await Project.findByPk(project.id, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    })
+  const masters = submitMove ? await activeSubstages() : null
 
-    if (!lockedProject) {
-      throw notFound('Project not found')
-    }
+  await Project.sequelize.transaction(async (transaction) => {
+        // Lock the project row until this transaction ends (SQL Server)
+  await Project.sequelize.query(
+      'SELECT id FROM tbl_project WITH (UPDLOCK, HOLDLOCK) WHERE id = :id',
+      { replacements: { id: project.id }, transaction }
+    )
+
+    const lockedProject = await Project.findByPk(project.id, { transaction })
+    if (!lockedProject) throw notFound('Project not found')
 
     // It may have been completed or dropped since it was first read
     assertEditable(lockedProject)
+
+    // Fix 7: the cost changes only through Revise Cost
+    if (changes.cost !== undefined && changes.cost !== lockedProject.cost) {
+      throw badRequest('Use Revise Cost to change the project cost')
+    }
+
+    // Fix 7: a new awarded cost cannot be below the amount spent
+    if (changes.awardedCost !== undefined && changes.awardedCost !== lockedProject.awardedCost) {
+      const [[row]] = await Project.sequelize.query(
+        'SELECT COALESCE(SUM(amount), 0) AS total FROM tbl_project_expenditure WHERE project_id = :id',
+        { replacements: { id: project.id }, transaction }
+      )
+      if (Number(changes.awardedCost ?? 0) < Number(row.total)) {
+        throw badRequest('Awarded cost cannot be less than the amount already spent')
+      }
+    }
 
     // Save the submitted form values first.
     await lockedProject.update(
@@ -321,12 +338,7 @@ exports.updateProject = async (req, res) => {
         throw conflict('This project has already completed all stages')
       }
 
-      await updateCurrentStage(
-        lockedProject.id,
-        req.user.id,
-        transaction,
-        targetStageId
-      )
+      await updateCurrentStage(lockedProject.id, req.user.id, transaction, targetStageId, masters)
     }
   })
 
@@ -393,10 +405,14 @@ exports.decideDropRequest = async (req, res) => {
   const trimmedRemarks = typeof remarks === 'string' ? remarks.trim() : ''
   if (decision === 'reject' && !trimmedRemarks) throw badRequest('Give a reason for rejecting the request')
 
-  const request = await DropRequest.findByPk(parseId(req.params.requestId, 'request id'))
-  if (!request) throw notFound('Drop request not found')
+const request = await DropRequest.findByPk(parseId(req.params.requestId, 'request id'))
+if (!request) throw notFound('Drop request not found')
 
-  await DropRequest.sequelize.transaction(async (transaction) => {
+if (Number(request.requestedBy) === Number(req.user.id)) {
+  throw conflict('You cannot decide your own drop request')
+}
+
+await DropRequest.sequelize.transaction(async (transaction) => {
     // Only a still-pending request changes, so two Admins deciding at the
     // same moment cannot both succeed
     const [changed] = await DropRequest.update(

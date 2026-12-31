@@ -1,6 +1,5 @@
 
 const { Project, ProjectSubstage } = require('../models')
-const { activeSubstages } = require('./master.service')
 const { STAGE_KEY_BY_ID } = require('../constants/stages')
 const { badRequest } = require('../utils/httpError')
 
@@ -13,14 +12,12 @@ const CURRENT_STAGE = {
 
 // Recalculate the current stage independently for each project.
 
-async function updateCurrentStage(projectId, userId, transaction, targetStageId) {
+async function updateCurrentStage(projectId, userId, transaction, targetStageId, masters) {
   const project = await Project.findByPk(projectId, { transaction })
 
   if (!project) {
     throw new Error(`Project ${projectId} not found`)
   }
-
-  const masters = await activeSubstages()
 
   const rows = await ProjectSubstage.findAll({
     where: { projectId },

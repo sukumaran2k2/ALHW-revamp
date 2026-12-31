@@ -33,6 +33,7 @@ const {
   fileIncludes,
   fileToResponse,
   findEditableProject,
+  assertEditable,
   createWithNextCode,
   toResponse,
 } = require('../services/project.service')
@@ -46,6 +47,18 @@ const { CURRENT_STAGE } = require('../services/currentStage.service')
 
 
 const byUser = { association: 'user', attributes: ['id', 'userName'] }
+
+// Locks the project row until the transaction ends, and returns the latest copy
+async function lockProject(projectId, transaction) {
+  await sequelize.query(
+    'SELECT id FROM tbl_project WITH (UPDLOCK, HOLDLOCK) WHERE id = :id',
+    { replacements: { id: projectId }, transaction }
+  )
+  const project = await Project.findByPk(projectId, { transaction })
+  if (!project) throw notFound('Project not found')
+  assertEditable(project)
+  return project
+}
 
 // ── Everything the workbench shows besides the project itself ─
 
@@ -147,11 +160,13 @@ exports.reviseCost = async (req, res) => {
   const remarks = requireRemarks(req.body)
 
   await sequelize.transaction(async (transaction) => {
+    const locked = await lockProject(project.id, transaction)
+
     await ProjectCostRevision.create(
-      { projectId: project.id, previousCost: project.cost, revisedCost, remarks, revisedBy: req.user.id },
+      { projectId: project.id, previousCost: locked.cost, revisedCost, remarks, revisedBy: req.user.id },
       { transaction }
     )
-    await Project.update({ cost: revisedCost, updatedBy: req.user.id }, { where: { id: project.id }, transaction })
+    await locked.update({ cost: revisedCost, updatedBy: req.user.id }, { transaction })
   })
 
   res.status(201).json({
@@ -242,6 +257,7 @@ exports.saveSubstages = async (req, res) => {
   })
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     for (const { master, values } of cleaned) {
       const substageId = master.id
 
@@ -300,6 +316,7 @@ exports.reviseSubstageDates = async (req, res) => {
   const remarks = requireRemarks(req.body)
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     const row = await ProjectSubstage.findOne({
       where: { projectId: project.id, substageId: master.id },
       transaction,
@@ -531,10 +548,7 @@ exports.createRow = (name) => async (req, res) => {
   let row
 
   await sequelize.transaction(async (transaction) => {
-    const lockedProject = await Project.findByPk(project.id, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    })
+    const lockedProject = await lockProject(project.id, transaction)
 
     await checkExpenditure(lockedProject, values, null, transaction)
 
@@ -580,10 +594,7 @@ exports.updateRow = (name) => async (req, res) => {
   let updatedRow
 
   await sequelize.transaction(async (transaction) => {
-    const lockedProject = await Project.findByPk(project.id, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    })
+    const lockedProject = await lockProject(project.id, transaction)
 
     const row = await ProjectExpenditure.findOne({
       where: {
@@ -635,10 +646,7 @@ exports.deleteRow = (name) => async (req, res) => {
   }
 
   await sequelize.transaction(async (transaction) => {
-    const lockedProject = await Project.findByPk(project.id, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    })
+    const lockedProject = await lockProject(project.id, transaction)
 
     const row = await ProjectExpenditure.findOne({
       where: {
@@ -859,6 +867,7 @@ exports.createMilestone = async (req, res) => {
   const values = cleanMilestone(req.body)
 
   const row = await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     await checkMilestoneWeightage(
       project.id,
       values.weightage,
@@ -889,6 +898,7 @@ exports.updateMilestone = async (req, res) => {
   const values = cleanMilestone(req.body)
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     const milestone = await getMilestoneOrFail(
       project.id,
       req.params.milestoneId,
@@ -931,6 +941,7 @@ exports.deleteMilestone = async (req, res) => {
   const project = await findEditableProject(req.params.id)
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     const milestone = await getMilestoneOrFail(
       project.id,
       req.params.milestoneId,
@@ -954,6 +965,7 @@ exports.createMilestoneStage = async (req, res) => {
   const values = cleanMilestoneStage(req.body)
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     const milestone = await getMilestoneOrFail(
       project.id,
       req.params.milestoneId,
@@ -992,6 +1004,7 @@ exports.updateMilestoneStage = async (req, res) => {
   const values = cleanMilestoneStage(req.body)
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     const milestone = await getMilestoneOrFail(
       project.id,
       req.params.milestoneId,
@@ -1027,6 +1040,7 @@ exports.deleteMilestoneStage = async (req, res) => {
   const project = await findEditableProject(req.params.id)
 
   await sequelize.transaction(async (transaction) => {
+    await lockProject(project.id, transaction)
     const milestone = await getMilestoneOrFail(
       project.id,
       req.params.milestoneId,

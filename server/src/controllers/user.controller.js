@@ -1,9 +1,9 @@
 const crypto = require('crypto')
 const { User } = require('../models')
 const { ROLES } = require('../constants/roles')
-const { issuePasswordReset ,sendWelcomeEmail } = require('../services/passwordReset.service')
 const { revokeUserSessions } = require('../services/session.service')
 const { checkMasterValues, activeRoleNames } = require('../services/master.service')
+const { issuePasswordReset } = require('../services/passwordReset.service')
 const { badRequest, conflict, notFound } = require('../utils/httpError')
 const { pick, requireString, parseId, checkPhone } = require('../utils/validate')
 
@@ -46,9 +46,6 @@ exports.listUsers = async (req, res) => {
 // New accounts get an unguessable random password and an emailed link to set
 // their own; nobody (the Super Admin included) ever knows it.
 exports.createUser = async (req, res) => {
-  const defaultPassword = process.env.DEFAULT_USER_PASSWORD
-  if (!defaultPassword) throw new Error('DEFAULT_USER_PASSWORD is not set')
-
   const data = pick(req.body, EDITABLE)
   requireString(data.userName, 'Name')
   requireString(data.email, 'Email')
@@ -59,12 +56,8 @@ exports.createUser = async (req, res) => {
 
   let user
   try {
-    user = await User.create({
-      ...data,
-      password: defaultPassword,   // hashed by the User model hook
-      mustChangePassword: true,
-      active: true,
-    })
+    // Random password that nobody is told
+    user = await User.create({ ...data, password: crypto.randomBytes(32).toString('base64url'), active: true })
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') throw conflict('A user with this email already exists')
     throw err
@@ -72,9 +65,9 @@ exports.createUser = async (req, res) => {
 
   let emailSent = false
   try {
-    emailSent = await sendWelcomeEmail(user, defaultPassword)
+    emailSent = await issuePasswordReset(user, { purpose: 'invite' }) // valid 3 days
   } catch (err) {
-    console.error('[users] could not send the welcome email:', err.message)
+    console.error('[users] could not send the invite email:', err.message)
   }
 
   res.status(201).json({ ...user.toPublic(), emailSent })

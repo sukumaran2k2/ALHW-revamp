@@ -50,7 +50,11 @@ async function renameTables(sequelize, qi) {
 
 // Columns renamed to the master table spec's names: [table, old, new]. Runs
 // before addMissingColumns, which would otherwise add the new name as a second column.
-const RENAMED_COLUMNS = [['tbl_user', 'id', 'user_id']]
+const RENAMED_COLUMNS = [
+  ['tbl_user', 'id', 'user_id'],
+  ['tbl_project_milestone', 'id', 'milestone_id'],
+  ['tbl_project_milestone_stage', 'id', 'milestone_sub_stage_id'],
+]
 
 async function renameColumns(qi) {
   for (const [table, from, to] of RENAMED_COLUMNS) {
@@ -114,10 +118,7 @@ const REMOVED_COLUMNS = [
   ['tbl_project_substage', ['revised_start', 'revised_end']],
   ['tbl_user', ['login_id']],
   // ['tbl_project', ['tender_calls']],
-   ['tbl_project', [
-    'tender_calls',
-    'stage',   
-  ]],
+  ['tbl_project', ['tender_calls']],
 ]
 
 
@@ -151,11 +152,21 @@ async function dropColumnDependencies(sequelize, table, column, transaction) {
   }
 }
 
+async function dropTableIfEmpty(sequelize, qi, table) {
+  const quote = sequelize.getDialect() === 'mssql' ? quoteMssql : quotePg
+  const [[{ total }]] = await sequelize.query(`SELECT COUNT(*) AS total FROM ${quote(table)}`)
+  if (Number(total) > 0) {
+    console.warn(`[db] kept table ${table}: it has ${total} row(s)`)
+    return
+  }
+  await qi.dropTable(table)
+  console.log(`[db] dropped table ${table}`)
+}
+
 async function dropRemovedSchema(qi) {
   for (const table of REMOVED_TABLES) {
     if (!(await tableExists(qi, table))) continue
-    await qi.dropTable(table)
-    console.log(`[db] dropped table ${table}`)
+    await dropTableIfEmpty(qi.sequelize, qi, table)
   }
   for (const [table, columns] of REMOVED_COLUMNS) {
     if (!(await tableExists(qi, table))) continue
@@ -198,8 +209,7 @@ async function retireOldSubstageTable(sequelize, qi) {
     await qi.removeConstraint(tbl, name)
     console.log(`[db] dropped foreign key ${tbl}.${name} to ${OLD_SUBSTAGE_TABLE}`)
   }
-  await qi.dropTable(OLD_SUBSTAGE_TABLE)
-  console.log(`[db] dropped table ${OLD_SUBSTAGE_TABLE}`)
+  await dropTableIfEmpty(sequelize, qi, OLD_SUBSTAGE_TABLE)
 
   const pointing = new Set((await foreignKeysTo(sequelize, 'mmt_project_sub_stage')).map((r) => r.tbl))
   for (const [table, name] of SUBSTAGE_FKS) {
@@ -391,7 +401,27 @@ async function migrateSubstageIds(sequelize, qi, { MmtProjectStage, MmtProjectSu
     console.log(`[db] ${table}: replaced substage (text) with substage_id`)
   }
 }
+async function copyOldStage(sequelize, qi) {
+  if (!(await tableExists(qi, 'tbl_project'))) return
+  if (!(await qi.describeTable('tbl_project')).stage) return
 
+  const match = 'LOWER(TRIM(m.stage_name)) = LOWER(TRIM(tbl_project.stage))'
+  await sequelize.query(
+    `UPDATE tbl_project
+     SET current_stage_id = (SELECT m.stage_id FROM mmt_project_stage m WHERE ${match})
+     WHERE (current_stage_id IS NULL OR current_stage_id = 1)
+       AND EXISTS (SELECT 1 FROM mmt_project_stage m WHERE ${match})`
+  )
+
+  const [unknown] = await sequelize.query(
+    `SELECT DISTINCT stage FROM tbl_project
+     WHERE stage IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM mmt_project_stage m WHERE ${match})`
+  )
+  if (unknown.length) {
+    console.warn(`[db] stages not copied: ${unknown.map((r) => r.stage).join(', ')}`)
+  }
+}
 async function upgradeDatabase(sequelize, models) {
   const qi = sequelize.getQueryInterface()
   await renameTables(sequelize, qi)
@@ -417,6 +447,7 @@ async function upgradeDatabase(sequelize, models) {
   for (const model of Object.values(models)) {
     if (typeof model?.getTableName === 'function') await addMissingColumns(qi, model)
   }
+await copyOldStage(sequelize, qi)
 }
 
 module.exports = { upgradeDatabase }
