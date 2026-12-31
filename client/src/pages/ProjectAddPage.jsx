@@ -25,7 +25,7 @@ function resultNotice(project, failures) {
   if (!failures.length) return { type: 'success', text: `Project ${project.projectCode} has been added.` }
   return {
     type: 'warning',
-    text: [`Project ${project.projectCode} has been added, but these files were not uploaded. Open the project to add them again.`, ...failures].join('\n'),
+    text: [`Project ${project.projectCode} has been added. These files were not added:`, ...failures].join('\n'),
   }
 }
 

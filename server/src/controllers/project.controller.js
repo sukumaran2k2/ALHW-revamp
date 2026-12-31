@@ -157,9 +157,9 @@ exports.listProjects = async (req, res) => {
 exports.exportProjects = async (req, res) => {
   const projects = await Project.findAll({
     attributes: [
-      'id', 'name', 'referenceNumber', 'cost', 'expectedStartDate', 'expectedEndDate',
+      'id','projectCode', 'name', 'referenceNumber', 'cost', 'expectedStartDate', 'expectedEndDate',
       'criticality', 'brief', 'fundingCategory','fundingAgency', 'plan', 'division',
-      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost','awardedCost','currentStageId',
+      'department', 'islandGroup', 'island', 'latitude', 'longitude', 'actualCompletionDate', 'closureCost','awardedCost','techSanctionCost','currentStageId',
     ],
     order: [['id', 'ASC']],
   })

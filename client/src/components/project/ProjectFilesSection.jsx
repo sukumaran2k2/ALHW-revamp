@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileText, ImageIcon, Loader2, Plus } from 'lucide-react'
 import { Alert } from '../ui'
 import { formatDate, formatDateTime } from '../../lib/format'
+import { scanFile } from '../../api/projects'
 import { formatBytes, rowCode, useProjectFiles } from './projectFiles'
 import { FilePick, Modal, RowActions, SectionHeader, WbButton, WbField, WbTable, wbInput } from './workbenchUi'
 
@@ -24,18 +25,20 @@ function Documents({ disabled }) {
     }
   }
   const submit = async () => {
-    if (!adding.name.trim()) return setError('Document Name is required.')
-    if (!adding.file) return setError('Choose the document to upload.')
-    setBusy(true)
-    try {
-      await upload('document', [adding.file], { title: adding.name.trim() })
-      close()
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setBusy(false)
-    }
+  setError('')
+  if (!adding.name.trim()) return setError('Document Name is required.')
+  if (!adding.file) return setError('Choose the document to upload.')
+  setBusy(true)
+  try {
+    await scanFile(adding.file) // throws if ClamAV finds a threat
+    await upload('document', [adding.file], { title: adding.name.trim() })
+    close()
+  } catch (e) {
+    setError(e.message)
+  } finally {
+    setBusy(false)
   }
+   }
   return (
     <div className="space-y-4">
       <SectionHeader

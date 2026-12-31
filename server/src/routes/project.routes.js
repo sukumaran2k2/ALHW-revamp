@@ -47,6 +47,7 @@ router.delete('/:id/milestones/:milestoneId/stages/:stageId', records.deleteMile
 
 // Uploaded files: the body is the file itself (any content type; the
 // controller checks it), up to UPLOAD_MAX_MB
+router.post('/scan-file', express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES + 1 }), files.scanFile)
 router.post('/:id/files', express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES + 1 }), files.uploadFile)
 router.get('/:id/files/:fileId', files.downloadFile)
 router.delete('/:id/files/:fileId', files.deleteFile)

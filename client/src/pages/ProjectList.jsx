@@ -373,10 +373,10 @@ const toDate = (v) => (v ? String(v).slice(0, 10) : '')
 
 // [column heading, width, value]
 const EXPORT_COLUMNS = [
+  ['Project ID', 18, (p) => p.projectCode],
   ['Project Name', 60, (p) => p.name],
   ['Project Reference Number', 28, (p) => p.referenceNumber],
   ['Project Cost (₹ Cr)', 20, (p) => toNumber(p.cost)],
-  ['Current Stage', 22, (p) => p.stageName],
   ['Expected Start Date', 20, (p) => toDate(p.expectedStartDate)],
   ['Expected End Date', 20, (p) => toDate(p.expectedEndDate)],
   ['Criticality', 14, (p) => p.criticality],
@@ -390,28 +390,62 @@ const EXPORT_COLUMNS = [
   ['Island', 20, (p) => p.island],
   ['Latitude', 14, (p) => toNumber(p.latitude)],
   ['Longitude', 14, (p) => toNumber(p.longitude)],
-  ['Actual Completion Date', 24, (p) => toDate(p.actualCompletionDate)],
-  ['Closure Cost (₹ Cr)', 20, (p) => toNumber(p.closureCost)],
-  ['Expenditure till date (₹ Cr)', 30, (p) => toNumber(p.expenditureTillDate)],
-  ['Physical Progress (%)', 24, (p) => toNumber(p.physicalProgress)],
-  ['Financial Progress (%)', 24, (p) => toNumber(p.financialProgress)],
 ]
 
 
 
+const CURRENT_STAGE_COLUMN = ['Current Stage', 22, (p) => p.stageName]
+
+// Excel order of the sub-stage columns. null marks where Current Stage goes.
+const SUBSTAGE_ORDER = [
+  'Pre-feasibility Survey',
+  'DPR Preparation',
+  null,
+  'Tech. Sanction obtained',
+  'Tender Document approved',
+  'Tender Notice Issued',
+  'Technical Evaluation completed',
+  'Financial Evaluation completed',
+  'Sanction of Competent Authority obtained for Award',
+  'Work Awarded / LOA Issued',
+  'Award of Contract',
+  'Contract Agreement Signed',
+]
+
+// Ignores differences in capitals and spaces
+const normalise = (s) => String(s).replace(/\s+/g, '').toLowerCase()
+
+function substageColumns(name) {
+  const key = normalise(name)
+  const find = (p) => Object.values(p.substages ?? {}).find((s) => normalise(s.name) === key)
+  return [
+    [`${name} - Actual Start`, 30, (p) => toDate(find(p)?.start)],
+    [`${name} - Actual End`, 30, (p) => toDate(find(p)?.end)],
+  ]
+}
+
 function exportAllProjects(projects) {
-  // Two columns for every sub-stage found in the data
-  const ids = [...new Set(projects.flatMap((p) => Object.keys(p.substages ?? {})))].sort((a, b) => a - b)
+  // Sub-stages in the data but not in the list above go at the end
+  const listed = new Set(SUBSTAGE_ORDER.filter(Boolean).map(normalise))
+  const others = new Map()
+  for (const p of projects) {
+    for (const s of Object.values(p.substages ?? {})) {
+      const key = normalise(s.name)
+      if (!listed.has(key)) others.set(key, s.name)
+    }
+  }
 
   const columns = [
     ...EXPORT_COLUMNS,
-    ...ids.flatMap((id) => {
-            const name = projects.find((p) => p.substages?.[id]?.name)?.substages[id].name ?? `Substage ${id}`
-      return [
-        [`${name} - Actual Start`, 30, (p) => toDate(p.substages?.[id]?.start)],
-        [`${name} - Actual End`, 30, (p) => toDate(p.substages?.[id]?.end)],
-      ]
-    }),
+    ...SUBSTAGE_ORDER.flatMap((name) => (name ? substageColumns(name) : [CURRENT_STAGE_COLUMN])),
+    ['Physical Progress (%)', 24, (p) => toNumber(p.physicalProgress)],
+    ['Financial Progress (%)', 24, (p) => toNumber(p.financialProgress)],
+    ['Awarded Cost (₹ Cr)', 20, (p) => toNumber(p.awardedCost)],
+    ['Tech. Sanction Cost (₹ Cr)', 26, (p) => toNumber(p.techSanctionCost)],
+    ['Expenditure till date (₹ Cr)', 30, (p) => toNumber(p.expenditureTillDate)],
+    ['Actual Completion Date', 24, (p) => toDate(p.actualCompletionDate)],
+    ['Closure Cost (₹ Cr)', 20, (p) => toNumber(p.closureCost)],
+    ...[...others.values()].flatMap(substageColumns),
   ]
 
   const header = columns.map(([label]) => label)

@@ -64,6 +64,13 @@ export function uploadProjectFile(id, file, { category, substage, title } = {}) 
     headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) },
   })
 }
+// Checks a file with ClamAV without saving it
+export const scanFile = (file) =>
+  apiRequest('/projects/scan-file', {
+    method: 'POST',
+    rawBody: file,
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+  })
 export const downloadProjectFile = (id, fileId) => apiRequest(`/projects/${id}/files/${fileId}`, { responseType: 'blob' })
 export const deleteProjectFile = (id, fileId) => api.delete(`/projects/${id}/files/${fileId}`)
 
